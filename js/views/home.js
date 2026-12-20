@@ -29,7 +29,7 @@ Views.home = function (el) {
       <div class="bar" style="margin-top:6px"><i style="width:${100 * lv.rest / lv.need}%"></i></div>
     </div>
 
-    <div class="row" style="margin:22px 0 10px"><h2 class="grow" style="margin:0">Dein Weg</h2><a class="small" style="color:var(--accent2);font-weight:700" href="#/path">Alle ${PATH.length} Schritte</a></div>
+    <div class="row" style="margin:22px 0 10px"><h2 class="grow" style="margin:0">Dein Weg${Path.current() >= 0 ? `<span class="small muted" style="font-family:inherit;font-weight:600;margin-left:8px">${UI.esc(Path.chapterOf(Path.current()))}</span>` : ''}</h2><a class="small" style="color:var(--accent2);font-weight:700" href="#/path">Alle ${PATH.length} Schritte</a></div>
     ${pathPreview()}
 
     <h2>Schnellstart</h2>
@@ -70,8 +70,10 @@ function pathItem(step, i, cur) {
 function pathPreview() {
   let cur = Path.current();
   if (cur < 0) return `<div class="card center"><b>Du hast den ganzen Lernpfad geschafft! 🏆</b><p class="muted small">Zeit für eigene Lieder im Editor.</p></div>`;
-  const from = Math.max(0, cur - 1), to = Math.min(PATH.length, from + 4);
-  return `<div class="path">${PATH.slice(from, to).map((st, k) => pathItem(st, from + k, cur)).join('')}</div>`;
+  // Der aktuelle Schritt und die nächsten offenen (bereits erledigte werden übersprungen)
+  const idx = [];
+  for (let i = cur; i < PATH.length && idx.length < 4; i++) if (i === cur || !Path.done(PATH[i])) idx.push(i);
+  return `<div class="path">${idx.map(i => pathItem(PATH[i], i, cur)).join('')}</div>`;
 }
 
 Views.path = function (el) {
@@ -81,7 +83,11 @@ Views.path = function (el) {
     <div class="card"><div class="row small"><b class="grow">${done} von ${PATH.length} Schritten geschafft</b><span class="muted">${Math.round(100 * done / PATH.length)} %</span></div>
       <div class="bar" style="margin-top:8px"><i style="width:${100 * done / PATH.length}%"></i></div></div>
     <p class="small muted">Die Schritte bauen aufeinander auf. Du kannst aber jederzeit jeden Schritt öffnen. Halte einen Schritt gedrückt, um ihn von Hand abzuhaken.</p>
-    <div class="path">${PATH.map((st, i) => pathItem(st, i, cur)).join('')}</div>`;
+    ${Path.chapters().map((ch, k) => {
+      const d = ch.steps.filter(i => Path.done(PATH[i])).length;
+      return `<div class="row" style="margin:${k ? 26 : 14}px 0 10px"><h2 class="grow" style="margin:0">${k + 1}. ${UI.esc(ch.name)}</h2><span class="small muted">${d}/${ch.steps.length}</span></div>
+        <div class="path">${ch.steps.map(i => pathItem(PATH[i], i, cur)).join('')}</div>`;
+    }).join('')}`;
   // Langes Drücken: Schritt manuell abhaken / zurücksetzen
   el.querySelectorAll('.path-item').forEach((a, i) => {
     let t = null, long = false;
@@ -116,7 +122,7 @@ Views.welcome = function (el) {
       <p class="small muted center">Alles bleibt auf deinem Gerät. Kein Konto, keine Werbung.</p>
       <button class="btn primary block" data-next>Los geht's</button>`,
     () => `<h2 style="font-size:24px">Wie gut spielst du schon?</h2><p class="muted">Danach richtet sich, wo dein Lernpfad startet.</p>
-      ${[['Ganz neu', 'Ich habe noch nie (oder kaum) gespielt'], ['Ein paar Akkorde', 'Em, G, C, Am und D klappen schon so halbwegs'], ['Schon länger', 'Offene Akkorde sitzen, ich will weiterkommen']]
+      ${[['Ganz neu', 'Ich habe noch nie (oder kaum) gespielt'], ['Ein paar Akkorde', 'Em, G, C, Am und D klappen schon so halbwegs'], ['Gute Grundlagen', 'Offene Akkorde und Wechsel sitzen, ich will weiterkommen'], ['Fortgeschritten', 'Barré-Akkorde klappen, ich will Picking, Tonleitern und Noten']]
         .map(([t, d], i) => `<button class="list-item" data-skill="${i}" style="width:100%;text-align:left"><div class="meta"><b>${t}</b><span>${d}</span></div></button>`).join('')}`,
     () => `<h2 style="font-size:24px">Mit welcher Hand schlägst du an?</h2><p class="muted">Bei Linkshändern werden Griffbilder und Griffbrett gespiegelt.</p>
       <div class="grid2">
@@ -135,9 +141,9 @@ Views.welcome = function (el) {
     el.querySelectorAll('[data-skill]').forEach(b => b.onclick = () => {
       const k = +b.dataset.skill; Store.s.skill = k;
       // Bei Vorkenntnissen die ersten Schritte abhaken (Stimmen bleibt offen)
-      const upTo = k === 0 ? -1 : k === 1 ? PATH.findIndex(p => p.id === 's-moll') : PATH.findIndex(p => p.id === 's-grace');
-      PATH.forEach((p, i) => { if (i <= upTo && p.type !== 'tune') Store.s.path[p.id] = true; });
-      sessionStorage.setItem('ctLevel', k === 2 ? 2 : 1);
+      const upTo = k === 0 ? -1 : PATH.findIndex(p => p.id === ['', 's-moll', 's-rising', 's-rising'][k]);
+      PATH.forEach((p, i) => { if ((i <= upTo || (k === 3 && ['c-f', 'ch-c-f'].includes(p.id))) && p.type !== 'tune') Store.s.path[p.id] = true; });
+      sessionStorage.setItem('ctLevel', k >= 2 ? 2 : 1);
       Store.save(); step++; render();
     });
     el.querySelectorAll('[data-hand]').forEach(b => b.onclick = () => { Store.s.settings.lefty = b.dataset.hand === '1'; Store.save(); step++; render(); });

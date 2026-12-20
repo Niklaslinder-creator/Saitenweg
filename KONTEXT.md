@@ -1,60 +1,66 @@
 # Projektkontext: Saitenweg (Gitarren-Lern-App)
 
 Diese Datei hält den Stand des Projekts fest, damit jede neue Sitzung sofort weiß, worum es geht.
-Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 20.12.2026, nachts**
+Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, nachts (Version 2.0)**
 
 ## Ziel (Wünsche von opkp)
 
-- Gitarren-App zum Lernen: neue Lieder lernen, Theorie-Aufgaben, Übungen.
-- Vorbild: **Strum** (Mitspielen mit Lauflinie, App hört zu).
-- **Sehr gute Benutzeroberfläche** ist das Wichtigste.
-- **Tonerkennung über das Mikrofon** ist sehr wichtig.
-- Zunächst **nur für den eigenen Gebrauch**.
-- Handy-App gern, aber nur wenn es nicht unnötig kompliziert wird.
-- **Keine Bindung an Claude/KI-API**: eigenständiges Projekt, das fertig wird. Für Änderungen kommt opkp später wieder.
+- Gitarren-App „alles in einem“: Lieder lernen **und** die Bausteine dafür üben (Akkorde, Tonfolgen, Tonleitern), dazu Theorie und **Noten lesen**.
+- Vorbild: **Strum** (Mitspielen mit Lauflinie, App hört zu), aber eigenes Design.
+- **Sehr gute Benutzeroberfläche**; Design eher **musikalisch/warm statt Sci-Fi**.
+- **Tonerkennung über das Mikrofon** ist sehr wichtig; nichts soll man während des Spielens von Hand antippen müssen.
+- Zunächst **nur für den eigenen Gebrauch**, Gerät: **iPhone** (und Mac).
+- **Keine Bindung an Claude/KI-API**: eigenständiges Projekt. Für Änderungen kommt opkp später wieder.
+
+## Über opkp
+
+- „Guter Beginner“: spielt seit ca. **9 Monaten**, **Rechtshänder**.
+- Will Lieder mit vielen Akkorden lernen (Akkorde passend zum Text + Strumming-Pattern), mit **Versionen: Original, mit Capo, ohne Capo, vereinfacht**.
+- Will **Fingerpicking-Lieder nach Tabs** mit Anzeige, welche Saiten gespielt werden.
+- Stimmgerät muss **andere Stimmungen** können (z. B. Halbton tiefer).
+- Originalaufnahme muss nicht mitlaufen; ein **Referenzvideo** ist willkommen.
+- Wunsch zur Nutzung: Wenn das Projekt-Guthaben aufgebraucht ist, Aufwand wieder auf „mittel“ stellen (Wochenlimit schonen).
 
 ## Entscheidungen
 
 | Thema | Entscheidung | Warum |
 |---|---|---|
-| Plattform | Web-App als PWA (installierbar am Handy, läuft offline) | Ein Code für Mac und Handy, kein App-Store nötig |
-| Technik | Reines HTML/CSS/JS, keine Bibliotheken, kein Build | Läuft überall, leicht später zu ändern, keine Abhängigkeiten |
+| Plattform | Web-App als PWA (installierbar am iPhone, läuft offline) | Ein Code für Mac und Handy, kein App-Store nötig |
+| Hosting | GitHub Pages, Repo `Niklaslinder-creator/saitenweg` (öffentlich), URL `https://niklaslinder-creator.github.io/saitenweg/` | Kostenlos; iPhone braucht https fürs Mikrofon |
+| Technik | Reines HTML/CSS/JS, keine Bibliotheken, kein Build | Läuft überall, leicht später zu ändern |
 | Daten | Nur `localStorage` auf dem Gerät, Export/Import als JSON | Kein Server, kein Konto, privat |
-| Tonerkennung | YIN-Algorithmus (Einzeltöne), Chroma-Vektor + Akkordvorlagen (Akkorde) | Läuft komplett lokal im Browser |
-| Lieder | Nur gemeinfreie/traditionelle Lieder mitgeliefert + **Lied-Editor** für eigene Lieder | Songtexte bekannter Lieder sind urheberrechtlich geschützt |
+| Tonerkennung | YIN (Einzeltöne), Chroma-Vektor + Akkordvorlagen (Akkorde), Stimmung wird berücksichtigt | Läuft komplett lokal |
+| Lieder | Gemeinfreie Lieder eingebaut; bekannte Lieder per **Chord-Sheet-Import** (Text bleibt auf dem Gerät) | Songtexte sind urheberrechtlich geschützt |
+| Timing bei Chord-Sheets | „Schläge pro Akkord“ (2/4/8) einstellbar | Chord-Sheets enthalten keine Dauer |
+| Referenz | YouTube-Link pro Lied, eingebettet über youtube-nocookie, wird erst auf Knopfdruck geladen | Einbetten ist erlaubt, Datenschutz |
+| Design | Themen „Holz“ (dunkel, Standard) und „Papier“ (hell), Serifen-Überschriften, Notenlinien-Motiv | Wunsch: musikalischer, weniger Sci-Fi |
 | Notennamen | Standard deutsch (H statt B), umschaltbar | opkp schreibt Deutsch |
-| Name | Arbeitstitel „Saitenweg“ | noch offen, opkp gefragt |
+| Name | „Saitenweg“ ist Arbeitstitel | opkp kann ihn jederzeit ändern |
 
-## Stand (Version 1.0, Prototyp)
+## Stand (Version 2.0)
 
-Ordner: `/mnt/project-files/gitarren-app/` (Projektdateien). Start am Mac: `Saitenweg starten.command`.
+Arbeitsordner: `/mnt/project-files/gitarren-app/` (Projektdateien) und Git-Repo (siehe oben). Kopie am Mac: `~/IdeaProjects/Saitenweg/` (Stand von Version 1.0, wird bei Gelegenheit aktualisiert).
 
 Fertig:
-- Start: Tagesziel, Streak, Level/XP, Wochenübersicht, „Weiter lernen“
-- Lieder: 9 Stücke (2 Übungen, Kumbaya, Saints, Amazing Grace, Stille Nacht, Oh Susanna, Scarborough Fair, House of the Rising Sun); Mitspielen mit Lauflinie, Einzählen, Tempo 50–120 %, Mikrofon-Wertung pro Akkord, Begleitung; Ergebnis + XP
-- Lied-Editor: Akkordzeile + Textzeile, `C|G` für geteilte Takte, deutsche Namen (H7, Fis, Es), Vorschau mit Griffbildern
-- Üben: Akkord-Trainer (3 Stufen, schwache Akkorde öfter), Akkordwechsel 1 Minute (Mikro oder Tippen, Rekorde), Noten-Finder (60-s-Runde), Metronom (Tap-Tempo, 2/3/4/6), Akkord-Bibliothek (27 Griffe)
-- Theorie: 6 Themen mit Kurzlektion + je 10 Aufgaben (Grundlagen/Tabs, Griffbrett, Intervalle, Gehörbildung, Akkordaufbau, Tonarten/Stufen)
-- Stimmgerät: Standard + chromatisch, Nadel, Cent-Anzeige, Referenztöne, Saiten werden abgehakt
-- Einstellungen: deutsche Notennamen, Linkshänder, Klick, Tagesziel, Mikro-Empfindlichkeit, Kammerton, Sicherung
-- Getestet: alle Seiten ohne Fehler; Tonerkennung (A-Saite) und Akkorderkennung (C-Dur) mit simulierten Gitarrenklängen
-
-## Offene Fragen an opkp (gestellt am 20.12.)
-
-1. Spielniveau? (Anfänger / ein paar Akkorde / länger)
-2. iPhone oder Android? → Hosting fürs Handy (GitHub Pages, kostenlos, https)
-3. Welche Lieder? (eigene per Editor möglich)
-4. Rechts- oder Linkshänder? (Modus ist eingebaut)
-5. Name „Saitenweg“ ok?
+- **Start**: Tagesziel, Streak, Level/XP, Wochenübersicht, Lernpfad-Vorschau
+- **Lernpfad**: 45 Schritte in 3 Kapiteln (Erste Schritte, Sicher begleiten, Weiterkommen). Kapitel 3 für opkps Niveau: Noten lesen, Tonleitern, Picking-Stücke, eigenes Lied, Barré, Tonfolgen-Echo. Willkommen mit 4 Niveaustufen.
+- **Lieder**: 9 gemeinfreie Stücke; Chord-Sheet-Import (Akkorde über Text, ChordPro `[C]`, Abschnitte, Capo/Tuning/Titel erkennen, deutsche Akkordnamen); Versionen Original/ohne Capo/leichter mit Capo/vereinfacht; Transponieren; 14 Anschlagmuster zum Anhören; Mitspielen mit Lauflinie, Textzeile, Einzählen, Mikrofon-Wertung, Begleitung; Auto-Scroll; YouTube-Referenz
+- **Fingerpicking**: Tab-Player mit Griffbrett (aktueller + nächster Ton), Modi Mitspielen/Warten/Anhören, Schleife, Tempo; 7 Stücke (p-i-m-a, Travis, Rising Sun gezupft, Ode an die Freude, Greensleeves, Für Elise, Romanze); Text-Tab-Import
+- **Üben**: Akkord-Trainer, Akkordwechsel (30/60 s, Mikro zählt automatisch), Noten-Finder, Noten spielen (Note im System lesen und spielen), Tonleitern & Tonfolgen (11 Übungen, Griffbrett zeigt die ganze Lage blass, Grundtöne umrandet), Tonfolgen-Echo (App spielt vor, du spielst nach, wird länger), Metronom, Akkord-Bibliothek
+- **Theorie**: 7 Themen mit Lektion + je 10 Aufgaben (Grundlagen/Tabs, Griffbrett, Noten lesen, Intervalle, Gehörbildung, Akkordaufbau, Tonarten/Stufen)
+- **Stimmgerät**: 11 Stimmungen + chromatisch, Nadel, Cent-Anzeige, Referenztöne
+- **Einstellungen**: Design Holz/Papier/auto, deutsche Notennamen, Linkshänder, Klick, Tagesziel, Mikro-Empfindlichkeit, Kammerton, Sicherung
+- **Getestet** (automatisch, Chrome mit simuliertem Mikrofon): alle Seiten ohne Fehler; Tonerkennung, Akkorderkennung, Warten-Modus, Echo-Erkennung; alle Quiz-Generatoren 300× durchlaufen
 
 ## Ideen für später
 
-- Lernpfad mit Lektionen in fester Reihenfolge (wie ein Kurs)
 - Anschlagmuster-Trainer mit Rhythmus-Erkennung
-- Zupfmuster / Tabs mit Einzelton-Erkennung
-- Lieder per Akkord-Transponierung / Kapodaster
-- Echte Aufnahme-Funktion zum Selbst-Anhören
+- Aufnahme-Funktion zum Selbst-Anhören
+- Mehr Tonleiter-Lagen (CAGED), Akkord-Umkehrungen
+- Synchronisation Video ↔ Lauflinie
+- Fortschritt zwischen iPhone und Mac abgleichen (z. B. per Datei)
 
 ## Verlauf
 
-- 20.12.2026: Projekt gestartet, Anforderungen aufgenommen, Prototyp 1.0 gebaut und getestet.
+- 20.12.2026 abends: Projekt gestartet, Anforderungen aufgenommen, Prototyp 1.0 gebaut und getestet, auf den Mac gelegt.
+- 20./21.12.2026 nachts: Antworten von opkp eingearbeitet → Version 2.0: Stimmungen, Chord-Sheet-Import mit Versionen, Strumming-Pattern, Fingerpicking-Tabs, neues Design, Akkordwechsel 30/60 s, Noten lesen, Tonleitern & Echo, YouTube-Referenz, Lernpfad Kapitel 3. Auf GitHub veröffentlicht. Fehler behoben: Intervall-Quiz konnte hängen bleiben.

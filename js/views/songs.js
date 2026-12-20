@@ -3,6 +3,20 @@ window.Views = window.Views || {};
 const LEVEL_NAME = { 1: 'Einsteiger', 2: 'Fortgeschrittene Anfänger', 3: 'Mittelstufe' };
 const LEVEL_CLS = { 1: 'easy', 2: 'mid', 3: 'hard' };
 
+/* YouTube-Link → { id, start } (youtu.be, watch?v=, shorts, embed; t=90 oder t=1m30s) */
+function ytParse(url) {
+  if (!url) return null;
+  const m = String(url).match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);
+  if (!m) return /^[\w-]{11}$/.test(String(url).trim()) ? { id: String(url).trim(), start: 0 } : null;
+  let start = 0;
+  const t = String(url).match(/[?&](?:t|start)=(\d+h)?(\d+m)?(\d+)s?/);
+  if (t) start = (parseInt(t[1]) || 0) * 3600 + (parseInt(t[2]) || 0) * 60 + (parseInt(t[3]) || 0);
+  return { id: m[1], start };
+}
+function ytEmbed(yt) {
+  return `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${yt.id}?playsinline=1&rel=0${yt.start ? '&start=' + yt.start : ''}" title="Referenz-Video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>`;
+}
+
 /* Gespeicherte Einstellungen pro Lied (Version, Tempo, Muster …) */
 function songPrefs(song) {
   Store.s.songPrefs = Store.s.songPrefs || {};
@@ -101,6 +115,8 @@ Views.song = function (el, [id], ctx) {
         ${s.custom ? `<a class="btn small ghost" style="margin-top:10px" href="#/songs/${s.id}/edit">Bearbeiten</a>` : ''}
       </div>
 
+      <div class="card" id="ytCard">${ytCardHtml()}</div>
+
       <h2>Version</h2>
       <div class="chips" id="vers">${versions.map((x, i) => `<span class="chip ${sameV(x.v, v) ? 'on' : ''}" data-i="${i}">${x.label}</span>`).join('')}</div>
       <div class="card" style="margin-top:10px">
@@ -149,6 +165,38 @@ Views.song = function (el, [id], ctx) {
     updTempo();
   }
 
+  function ytLink() { return prefs.yt !== undefined ? prefs.yt : (s.yt || ''); }
+  function ytCardHtml(edit) {
+    const yt = ytParse(ytLink());
+    if (yt && !edit) return `<div class="row"><span class="ic" style="width:40px;height:40px">${ICON.play}</span>
+        <div class="grow"><b>Referenz-Video</b><div class="small muted">Original anhören, bevor du loslegst${yt.start ? ' · ab ' + Math.floor(yt.start / 60) + ':' + String(yt.start % 60).padStart(2, '0') : ''}</div></div>
+        <button class="btn small primary" id="ytShow">Anzeigen</button></div>
+      <div id="ytBox"></div>
+      <div class="row small" style="margin-top:8px;justify-content:flex-end"><a href="javascript:void 0" class="muted" id="ytEdit" style="text-decoration:underline">Link ändern</a></div>`;
+    if (!edit) return `<div class="row"><span class="ic" style="width:40px;height:40px">${ICON.play}</span>
+        <div class="grow"><b>Referenz-Video</b><div class="small muted">Original von YouTube hier anhören</div></div>
+        <button class="btn small ghost" id="ytEdit">Link einfügen</button></div>`;
+    return `<div class="row"><span class="ic" style="width:40px;height:40px">${ICON.play}</span>
+        <div class="grow"><b>Referenz-Video</b><div class="small muted">Link aus der YouTube-App kopieren (Teilen → Link kopieren)</div></div></div>
+      <div class="row" style="margin-top:10px;gap:8px"><input class="inp grow" id="ytIn" placeholder="https://youtu.be/…" value="${esc(ytLink())}" style="margin:0">
+        <button class="btn small primary" id="ytSave">Speichern</button></div>`;
+  }
+  function bindYt() {
+    const c = el.querySelector('#ytCard');
+    const show = c.querySelector('#ytShow');
+    if (show) show.onclick = () => { c.querySelector('#ytBox').innerHTML = ytEmbed(ytParse(ytLink())); show.remove(); };
+    const ed = c.querySelector('#ytEdit');
+    if (ed) ed.onclick = () => { c.innerHTML = ytCardHtml(true); bindYt(); };
+    const sv = c.querySelector('#ytSave');
+    if (sv) sv.onclick = () => {
+      const v = c.querySelector('#ytIn').value.trim();
+      if (v && !ytParse(v)) { UI.toast('Das sieht nicht nach einem YouTube-Link aus'); return; }
+      prefs.yt = v; saveSongPrefs(s, prefs);
+      c.innerHTML = ytCardHtml(); bindYt();
+      if (v) UI.toast('Video gespeichert');
+    };
+  }
+
   function updTempo() {
     const bpm = Math.round((s.bpm || 90) * prefs.tempo / 100);
     const tv = el.querySelector('#tv');
@@ -162,6 +210,7 @@ Views.song = function (el, [id], ctx) {
   }
 
   function bind() {
+    bindYt();
     el.querySelectorAll('#vers .chip').forEach(c => c.onclick = () => setV(Object.assign({}, versions[+c.dataset.i].v)));
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => {
       const v = Object.assign({}, prefs.v);
@@ -444,6 +493,7 @@ Views.songEdit = function (el, params) {
         <div class="grow"><label class="small muted">Takt</label><select class="inp" id="eBpb">${[2, 3, 4, 6].map(n => `<option value="${n}" ${n === (s.bpb || 4) ? 'selected' : ''}>${n}/4</option>`).join('')}</select></div>
         <div class="grow"><label class="small muted">Capo</label><input class="inp" id="eCapo" type="number" min="0" max="12" value="${s.capo || 0}"></div>
       </div>
+      <label class="small muted">YouTube-Link zum Original (optional)</label><input class="inp" id="eYt" value="${esc(s.yt || '')}" placeholder="https://youtu.be/…">
       <label class="small muted">Stimmung</label>
       <select class="inp" id="eTuning"><option value="">Standard</option>${Music.TUNINGS.slice(1).map(t => `<option value="${t.id}" ${s.tuning === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select>
     </div>
@@ -492,10 +542,11 @@ Views.songEdit = function (el, params) {
       bpm: Math.max(40, Math.min(220, +$('#eBpm').value || 90)), bpb: +$('#eBpb').value,
       capo: Math.max(0, Math.min(12, +$('#eCapo').value || 0)), tuning: $('#eTuning').value || null,
       sections: parsed.sections, src: $('#eText').value, custom: true,
+      yt: ytParse($('#eYt').value.trim()) ? $('#eYt').value.trim() : '',
     });
     Store.s.mySongs = Store.s.mySongs || [];
     if (!existing) Store.s.mySongs.unshift(song);
-    if (Store.s.songPrefs && Store.s.songPrefs[song.id]) delete Store.s.songPrefs[song.id].v;
+    if (Store.s.songPrefs && Store.s.songPrefs[song.id]) { delete Store.s.songPrefs[song.id].v; delete Store.s.songPrefs[song.id].yt; }
     Store.save();
     UI.toast('Gespeichert');
     location.hash = '#/songs/' + song.id;

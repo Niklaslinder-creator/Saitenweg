@@ -382,3 +382,21 @@ body.welcome-mode main { padding-top: calc(24px + var(--safe-t)); }
 .tablane .tn.now { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .tablane .tn.hit { background: var(--good-soft); color: var(--good); border-color: var(--good); }
 .tablane .tn.miss { background: var(--bad-soft); color: var(--bad); border-color: var(--bad); }
+
+/* Notensystem */
+.staffbox { display: flex; justify-content: center; }
+.staffbox svg.staff { width: 100%; max-width: 360px; height: auto; stroke: none; }
+.st-line { fill: var(--dia-grid); }
+.st-clef { fill: var(--text); font-family: "Noto Music", "Bravura", "Apple Symbols", "Segoe UI Symbol", serif; }
+.st-note { fill: var(--text); }
+.st-open { fill: none; stroke: var(--text); }
+.st-good { fill: var(--good); }
+
+.staffbox.mini { background: var(--card2); border-radius: 12px; padding: 4px 6px; margin: 8px 0 10px; }
+.staffbox.mini svg { max-width: 300px; }
+.st-hole { fill: var(--card2); }
+.card .st-hole, .staffbox.card .st-hole { fill: var(--card); }
+.st-label { fill: var(--accent2); font-family: inherit; }
+
+.yt { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; margin-top: 12px; background: #000; }
+.yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }

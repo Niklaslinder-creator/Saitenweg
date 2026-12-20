@@ -1,6 +1,6 @@
 window.Views = window.Views || {};
 
-function allTabs() { return TABS.concat(Store.s.myTabs || []); }
+function allTabs() { return TABS.concat(window.SCALES || [], Store.s.myTabs || []); }
 function findTab(id) { return allTabs().find(t => t.id === id); }
 
 Views.picking = function (el) {
@@ -33,18 +33,24 @@ Views.pickingPlay = function (el, [id], ctx) {
   const P = Object.assign({ mode: 'time', tempo: 100, loop: false, sound: false }, JSON.parse(sessionStorage.getItem('tabOpt') || '{}'));
   const save = () => sessionStorage.setItem('tabOpt', JSON.stringify(P));
   const bpb = piece.bpb || 4;
-  const frets = Math.min(15, Math.max(5, data.maxFret + 1));
+  const fwin = UI.fretWindow(events.flatMap(e => e.notes.map(n => n.f)).concat(piece.shape ? piece.shape.map(p => p.f) : []));
+  const frets = fwin.frets;
   const PX = 64;
   let raf = 0, clock = null, running = false;
   let stats = events.map(() => ({ hit: false, judged: false }));
 
   function noteDot(n) { return { s: 6 - n.s, f: n.f, label: String(n.f) }; }
+  // Bei Tonleitern: alle Töne der Lage blass anzeigen, Grundtöne umrandet
+  const shapeMarks = piece.shape ? piece.shape.map(p => {
+    const pc = (Music.STANDARD[6 - p.s] + p.f) % 12;
+    return { s: 6 - p.s, f: p.f, ghost: true, root: pc === piece.root, label: Music.pcName(pc) };
+  }) : [];
 
   function layout() {
     el.innerHTML = `
       ${piece.desc ? `<p class="small muted" style="margin-top:0">${esc(piece.desc)}</p>` : ''}
       <div class="seg" id="modes">${[['time', 'Mitspielen'], ['wait', 'Warten auf mich'], ['listen', 'Anhören']].map(([k, n]) => `<button data-m="${k}" class="${P.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <div class="card" style="padding:10px 8px 4px"><div class="fretboard" id="fb">${UI.fretboardSvg(events[0].notes.map(noteDot), frets)}</div></div>
+      <div class="card" style="padding:10px 8px 4px"><div class="fretboard" id="fb">${UI.fretboardSvg(shapeMarks.concat(events[0].notes.map(noteDot)), frets, fwin.from)}</div></div>
       <div class="row small" style="margin:-2px 2px 6px"><span class="muted grow" id="chordLbl">${piece.chords ? 'Akkord: <b style="color:var(--text)">' + esc(Music.displayChord(piece.chords[0])) + '</b>' : ''}</span><span class="muted" id="posLbl">Takt 1</span></div>
       <div class="tablane" id="lane">
         ${[1, 2, 3, 4, 5, 6].map(s => `<div class="tstr" style="top:${tabY(s)}px"><span>${Music.stringLabel(6 - s)}</span></div>`).join('')}
@@ -117,8 +123,8 @@ Views.pickingPlay = function (el, [id], ctx) {
     if (i === lastEv) return;
     lastEv = i;
     const e = events[i], nx = events[i + 1];
-    const marks = (nx ? nx.notes.map(n => Object.assign(noteDot(n), { color: 'var(--card2)', label: String(n.f) })) : []).concat(e.notes.map(noteDot));
-    el.querySelector('#fb').innerHTML = UI.fretboardSvg(marks, frets);
+    const marks = shapeMarks.concat(nx ? nx.notes.map(n => Object.assign(noteDot(n), { color: 'var(--card2)', label: String(n.f) })) : []).concat(e.notes.map(noteDot));
+    el.querySelector('#fb').innerHTML = UI.fretboardSvg(marks, frets, fwin.from);
     el.querySelectorAll('.tn.now').forEach(n => n.classList.remove('now'));
     el.querySelectorAll(`.tn[data-i="${i}"]`).forEach(n => n.classList.add('now'));
     const bar = Math.floor((e.start - (piece.pickup || 0)) / bpb + 1e-6);

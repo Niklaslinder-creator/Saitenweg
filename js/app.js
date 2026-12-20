@@ -17,6 +17,8 @@
     { re: /^\/picking$/, tab: 'songs', title: 'Fingerpicking', back: '#/songs', view: () => Views.picking },
     { re: /^\/picking-new$/, tab: 'songs', title: 'Tab einfügen', back: '#/picking', view: () => Views.pickingNew },
     { re: /^\/picking\/([\w-]+)$/, tab: 'songs', title: 'Tab', back: '#/picking', view: () => Views.pickingPlay },
+    { re: /^\/scales$/, tab: 'practice', title: 'Tonleitern & Tonfolgen', back: '#/practice', view: () => Views.scales },
+    { re: /^\/scale\/([\w-]+)$/, tab: 'practice', title: 'Tonleiter', back: '#/scales', view: () => Views.pickingPlay },
     { re: /^\/practice$/, tab: 'practice', title: 'Üben', view: () => Views.practice },
     { re: /^\/practice\/([\w-]+)$/, tab: 'practice', title: 'Üben', back: '#/practice', view: () => Views.practiceItem },
     { re: /^\/theory$/, tab: 'theory', title: 'Theorie', view: () => Views.theory },

@@ -55,6 +55,53 @@ const TOPICS = [
     },
   },
   {
+    id: 'notes', title: 'Noten lesen', icon: 'note', color: 'yellow',
+    sub: 'Notensystem, Notennamen und Notenwerte',
+    lesson: () => `Gitarrennoten stehen im <b>Violinschlüssel</b> (𝄞) und klingen eine Oktave tiefer als notiert.<br><br>
+      <b>Linien</b> von unten nach oben: <b>E – G – H – D – F</b> (Merksatz: <i>Es Geht Hurtig Durch Fleiß</i>).
+      <div class="staffbox mini">${Notation.staff(['E', 'G', 'B', 'D', 'F'].map((l, i) => ({ dia: Notation.diaOf(l, i < 3 ? 4 : 5), value: 4, label: Notation.letterName(Notation.diaOf(l, 4)) })), { width: 300, compact: true })}</div>
+      <b>Zwischenräume</b> von unten: <b>F – A – C – E</b>.
+      <div class="staffbox mini">${Notation.staff(['F', 'A', 'C', 'E'].map((l, i) => ({ dia: Notation.diaOf(l, i < 2 ? 4 : 5), value: 4, label: Notation.letterName(Notation.diaOf(l, 4)) })), { width: 300, compact: true })}</div>
+      Tiefer oder höher geht es mit kleinen <b>Hilfslinien</b>: Das C auf der ersten Hilfslinie unten spielst du im 3. Bund der A-Saite, die leere tiefe E-Saite steht drei Hilfslinien unter dem System.<br><br>
+      <b>Notenwerte</b> im 4/4-Takt: Ganze = 4 Schläge, Halbe = 2, Viertel = 1, Achtel = ½. Ein <b>Punkt</b> verlängert um die Hälfte.`,
+    gen() {
+      const r = Math.random();
+      if (r < 0.55) {
+        // Notenname
+        const lo = Notation.diaOf('C', 4), hi = Notation.diaOf('A', 5);
+        const dia = lo + Math.floor(Math.random() * (hi - lo + 1));
+        const ans = Notation.letterName(dia);
+        const opts = new Set([ans]);
+        while (opts.size < 4) opts.add(Notation.letterName(dia + M.pick([-3, -2, -1, 1, 2, 3])));
+        const pos = dia - Notation.E4;
+        const where = pos < -1 ? 'unter dem System (Hilfslinie)' : pos === -1 ? 'direkt unter der untersten Linie' : pos > 9 ? 'über dem System (Hilfslinie)' : pos === 9 ? 'direkt über der obersten Linie' : pos % 2 === 0 ? `auf der ${pos / 2 + 1}. Linie von unten` : `im ${(pos + 1) / 2}. Zwischenraum von unten`;
+        return { q: 'Wie heißt diese Note?', board: Notation.staff([{ dia }]), options: M.shuffle([...opts]), answer: ans,
+          explain: `Die Note steht ${where}: ${ans}. Linien: E G H D F · Zwischenräume: F A C E.`,
+          play: () => AudioEngine.playMidi(Notation.soundingMidi(dia)) };
+      }
+      if (r < 0.8) {
+        const vals = [[4, 'Ganze Note'], [3, 'Punktierte Halbe'], [2, 'Halbe Note'], [1.5, 'Punktierte Viertel'], [1, 'Viertelnote'], [0.5, 'Achtelnote'], [0.25, 'Sechzehntel']];
+        const [v, name] = M.pick(vals);
+        const fmt = x => x === 0.5 ? '½' : x === 0.25 ? '¼' : x === 1.5 ? '1½' : String(x);
+        const opts = new Set([fmt(v)]);
+        while (opts.size < 4) opts.add(fmt(M.pick(vals)[0]));
+        return { q: 'Wie viele Schläge dauert diese Note im 4/4-Takt?', board: Notation.valueGlyph(v), options: M.shuffle([...opts]), answer: fmt(v),
+          explain: `Das ist eine ${name}: ${fmt(v)} Schl${v === 1 ? 'ag' : 'äge'}.${v === 3 || v === 1.5 ? ' Der Punkt verlängert die Note um die Hälfte ihres Werts.' : ''}` };
+      }
+      // Wo auf der Gitarre?
+      const cands = [];
+      for (let d = Notation.diaOf('E', 3); d <= Notation.diaOf('G', 5); d++) if (Notation.positions(Notation.soundingMidi(d)).length) cands.push(d);
+      const dia = M.pick(cands);
+      const pos = Notation.positions(Notation.soundingMidi(dia));
+      const label = p => `${M.stringLabel(6 - p.s)}-Saite, ${p.f === 0 ? 'leer' : 'Bund ' + p.f}`;
+      const ans = label(pos[pos.length - 1]);
+      const opts = new Set([ans]);
+      while (opts.size < 4) { const s2 = 1 + Math.floor(Math.random() * 6), f2 = Math.floor(Math.random() * 5); const l = `${M.stringLabel(6 - s2)}-Saite, ${f2 === 0 ? 'leer' : 'Bund ' + f2}`; if (!pos.some(p => label(p) === l)) opts.add(l); }
+      return { q: 'Wo spielst du diese Note in der ersten Lage?', board: Notation.staff([{ dia }]), options: M.shuffle([...opts]), answer: ans, wide: true,
+        explain: `${Notation.letterName(dia)}: ${pos.map(label).join(' oder ')}.`, play: () => AudioEngine.playMidi(Notation.soundingMidi(dia)) };
+    },
+  },
+  {
     id: 'intervals', title: 'Intervalle', icon: 'swap', color: 'blue',
     sub: 'Abstände zwischen Tönen',
     lesson: `Ein <b>Intervall</b> ist der Abstand zwischen zwei Tönen, gemessen in Halbtönen (= Bünden).<br>
@@ -71,7 +118,8 @@ const TOPICS = [
       }
       const ans = String(iv.semi);
       const opts = new Set([ans]);
-      while (opts.size < 4) opts.add(String(Math.max(1, iv.semi + M.pick([-2, -1, 1, 2]))));
+      const near = [-3, -2, -1, 1, 2, 3].map(d => iv.semi + d).filter(n => n >= 1 && n <= 12);
+      while (opts.size < 4) opts.add(String(M.pick(near)));
       return { q: `Wie viele Halbtöne hat eine <b>${iv.name}</b>?`, options: M.shuffle([...opts]), answer: ans, explain: `Die ${iv.name} umfasst ${iv.semi} Halbtöne, also ${iv.semi} Bünde auf einer Saite.` };
     },
   },
@@ -158,7 +206,7 @@ Views.quiz = function (el, [id], ctx) {
   let i = 0, right = 0, cur = null;
 
   function intro() {
-    el.innerHTML = `<div class="lesson" style="font-size:15.5px">${topic.lesson}</div>
+    el.innerHTML = `<div class="lesson" style="font-size:15.5px">${typeof topic.lesson === 'function' ? topic.lesson() : topic.lesson}</div>
       <button class="btn primary block" id="go">10 Aufgaben starten</button>`;
     el.querySelector('#go').onclick = () => { AudioEngine.ensure(); next(); };
   }
@@ -171,7 +219,7 @@ Views.quiz = function (el, [id], ctx) {
       <div class="row small"><span class="muted">Aufgabe ${i + 1} von ${N}</span><span class="grow"></span><span style="color:var(--good)">${right} richtig</span></div>
       <div class="bar" style="margin:8px 0 4px"><i style="width:${100 * i / N}%"></i></div>
       <div class="quiz-q">${cur.q}</div>
-      ${cur.board ? `<div class="fretboard">${cur.board}</div>` : ''}
+      ${cur.board ? `<div class="${/class="staff"/.test(cur.board) ? 'staffbox' : 'fretboard'}">${cur.board}</div>` : ''}
       ${cur.play ? `<div class="center" style="margin-bottom:14px"><button class="btn ghost" id="pl">${UI.ICON.sound} ${cur.autoplay ? 'Nochmal anhören' : 'Anhören'}</button></div>` : ''}
       <div class="answers ${cur.wide ? '' : many === 2 ? '' : many >= 5 ? 'three' : ''}" style="${cur.wide ? 'grid-template-columns:1fr' : ''}">
         ${cur.options.map(o => `<button class="ans" data-o="${UI.esc(o)}">${UI.esc(o)}</button>`).join('')}

@@ -11,6 +11,10 @@ Views.practice = function (el) {
       <div class="meta"><b>Akkordwechsel – 1 Minute</b><span>Wie oft schaffst du den Wechsel in 60 Sekunden?</span></div></a>
     <a class="list-item" href="#/practice/note-finder"><div class="ic green">${ICON.note}</div>
       <div class="meta"><b>Noten-Finder</b><span>Finde Töne auf dem Griffbrett${nb ? ` · Rekord ${nb}` : ''}</span></div></a>
+    <a class="list-item" href="#/practice/note-reading"><div class="ic yellow">${ICON.book}</div>
+      <div class="meta"><b>Noten spielen</b><span>Note im Notensystem lesen und auf der Gitarre spielen</span></div></a>
+    <a class="list-item" href="#/scales"><div class="ic green">${ICON.swap}</div>
+      <div class="meta"><b>Tonleitern & Tonfolgen</b><span>Dur, Moll, Pentatonik, Blues und Fingerübungen</span></div></a>
     <a class="list-item" href="#/practice/metronome"><div class="ic yellow">${ICON.metro}</div>
       <div class="meta"><b>Metronom</b><span>Im Takt üben, mit Tap-Tempo</span></div></a>
     <a class="list-item" href="#/practice/library"><div class="ic">${ICON.book}</div>
@@ -359,4 +363,99 @@ PRACTICE['library'] = function (el, ctx) {
       `<button class="card" data-c="${c}" style="margin:0;padding:8px 4px;cursor:pointer">${UI.chordDiagram(c)}</button>`).join('')}</div>`).join('') +
     '<p class="small muted center">Tippen zum Anhören. Zahlen = Finger (1 Zeige- bis 4 kleiner Finger), × = nicht anschlagen, ○ = leere Saite.</p>';
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => AudioEngine.strum(chordMidis(b.dataset.c)));
+};
+
+/* ---------- Noten spielen (Notenlesen mit Mikrofon) ---------- */
+PRACTICE['note-reading'] = function (el, ctx) {
+  ctx.setTitle('Noten spielen');
+  const RANGES = [
+    { name: 'Im System', lo: Notation.diaOf('E', 4), hi: Notation.diaOf('F', 5) },
+    { name: 'Mit Hilfslinien', lo: Notation.diaOf('C', 4), hi: Notation.diaOf('A', 5) },
+    { name: 'Ganzer Bereich', lo: Notation.diaOf('E', 3), hi: Notation.diaOf('C', 6) },
+  ];
+  let lv = +(sessionStorage.getItem('nrLv') || 0), raf = 0, target = null, hold = 0, score = 0, streak = 0, endAt = 0, locked = false, tStart = 0;
+
+  function setup() {
+    el.innerHTML = `
+      <div class="lesson">Die App zeigt dir eine Note. Spiel sie auf der Gitarre – in der richtigen Oktave. Merke: Gitarrennoten klingen eine Oktave tiefer als notiert. Eine Runde dauert <b>60 Sekunden</b>.</div>
+      <div class="seg">${RANGES.map((r, i) => `<button data-l="${i}" class="${i === lv ? 'on' : ''}">${r.name}</button>`).join('')}</div>
+      <div class="staffbox card">${Notation.staff([{ dia: RANGES[lv].lo }, { dia: RANGES[lv].hi }])}</div>
+      <p class="small muted center">Tonumfang: ${Notation.letterName(RANGES[lv].lo)} bis ${Notation.letterName(RANGES[lv].hi)}</p>
+      <button class="btn primary block" id="go">Runde starten</button>
+      <p class="center small muted">${Store.s.noteRead ? 'Rekord: ' + Store.s.noteRead + ' Punkte' : ''}</p>`;
+    el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { lv = +b.dataset.l; sessionStorage.setItem('nrLv', lv); setup(); });
+    el.querySelector('#go').onclick = () => UI.micGate(el, 'Damit die App hören kann, welchen Ton du spielst.', run);
+  }
+  function newTarget() {
+    const r = RANGES[lv];
+    let dia;
+    do { dia = r.lo + Math.floor(Math.random() * (r.hi - r.lo + 1)); } while (target && dia === target.dia);
+    target = { dia, midi: Notation.soundingMidi(dia) + Music.tuningShift() };
+    hold = 0; locked = false; tStart = performance.now();
+    el.querySelector('#nrStaff').innerHTML = Notation.staff([{ dia }]);
+    el.querySelector('#nrBoard').innerHTML = '';
+    el.querySelector('#nrFb').innerHTML = '';
+  }
+  function run() {
+    score = 0; streak = 0; endAt = performance.now() + 60000;
+    el.innerHTML = `
+      <div class="row"><div class="stat grow"><b id="nrScore">0</b><span>Punkte</span></div><div class="timer-big" style="font-size:36px" id="nrTime">60</div></div>
+      <div class="card staffbox" id="nrCard"><div id="nrStaff"></div></div>
+      <div class="feedback" id="nrFb"></div>
+      <div class="fretboard" id="nrBoard"></div>
+      <div class="spacer"></div>
+      <div class="row"><button class="btn ghost grow" id="nrSkip">Weiter</button><button class="btn ghost grow" id="nrHelp">Zeig mir wo</button><button class="btn ghost" id="nrHear">${UI.ICON.sound}</button></div>`;
+    el.querySelector('#nrSkip').onclick = () => { streak = 0; newTarget(); };
+    el.querySelector('#nrHear').onclick = () => AudioEngine.playMidi(target.midi);
+    el.querySelector('#nrHelp').onclick = () => {
+      const pos = Notation.positions(Notation.soundingMidi(target.dia), 12);
+      const w = UI.fretWindow(pos.map(p => p.f).filter(f => f <= 9).length ? pos.map(p => p.f).filter(f => f <= 9) : pos.map(p => p.f));
+      el.querySelector('#nrBoard').innerHTML = UI.fretboardSvg(pos.map(p => ({ s: 6 - p.s, f: p.f, color: 'var(--blue)', label: Notation.letterName(target.dia) })), w.frets, w.from);
+      streak = 0;
+    };
+    newTarget();
+    let lastT = 0;
+    (function loop(t = 0) {
+      raf = requestAnimationFrame(loop);
+      const left = Math.max(0, Math.ceil((endAt - performance.now()) / 1000));
+      el.querySelector('#nrTime').textContent = left;
+      if (left <= 0) return finish();
+      if (t - lastT < 40 || locked) return;
+      lastT = t;
+      const p = AudioEngine.detectPitch();
+      if (!p || !p.freq || p.clarity < 0.85) { hold = Math.max(0, hold - 1); return; }
+      const m = Math.round(69 + 12 * Math.log2(p.freq / Store.s.settings.a4));
+      const fb = el.querySelector('#nrFb');
+      if (m === target.midi) hold++;
+      else { hold = 0; fb.innerHTML = `<span class="muted">Gehört: <b style="color:var(--warn)">${Music.midiName(m)}</b>${(m - target.midi) % 12 === 0 ? ' – richtiger Ton, aber falsche Oktave' : ''}</span>`; }
+      if (hold >= 4) {
+        locked = true; streak++;
+        const secs = (performance.now() - tStart) / 1000;
+        const pts = Math.max(1, Math.round(10 - secs)) + Math.min(5, streak - 1);
+        score += pts;
+        el.querySelector('#nrScore').textContent = score;
+        fb.innerHTML = `<span style="color:var(--good)">✓ ${Notation.letterName(target.dia)} – richtig! +${pts}</span>`;
+        el.querySelector('#nrStaff').innerHTML = Notation.staff([{ dia: target.dia, cls: 'st-good' }]);
+        const card = el.querySelector('#nrCard'); card.classList.remove('flash-good'); void card.offsetWidth; card.classList.add('flash-good');
+        UI.vibrate(30);
+        setTimeout(newTarget, 800);
+      }
+    })();
+  }
+  function finish() {
+    cancelAnimationFrame(raf);
+    const rec = score > (Store.s.noteRead || 0);
+    if (rec) { Store.s.noteRead = score; Store.save(); }
+    const xp = 5 + Math.round(score / 2);
+    Store.addXp(xp);
+    el.innerHTML = `<div class="card hero center fade-in" style="padding:28px 16px">
+      <div style="font-size:72px;font-weight:700;font-family:var(--serif)">${score}</div><div class="muted">Punkte</div>
+      <h2>${rec ? 'Neuer Rekord! 🏆' : 'Gut gelesen!'}</h2>
+      <div style="color:var(--accent);font-weight:800">+${xp} XP</div><div class="spacer"></div>
+      <div class="row"><button class="btn ghost grow" id="back">Bereich wählen</button><button class="btn primary grow" id="again">Nochmal</button></div></div>`;
+    el.querySelector('#back').onclick = setup;
+    el.querySelector('#again').onclick = run;
+  }
+  setup();
+  return () => cancelAnimationFrame(raf);
 };

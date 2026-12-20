@@ -60,33 +60,51 @@ window.UI = (function () {
   }
 
   /* Griffbrett: marks = [{s: Saitenindex 0(tiefes E)..5, f: Bund, color, label}] */
-  function fretboardSvg(marks = [], frets = 12) {
+  /* Griffbrett. frets = Anzahl sichtbarer Bünde, from = erster sichtbarer Bund (1 = ab Sattel). */
+  function fretboardSvg(marks = [], frets = 12, from = 1) {
+    from = Math.max(1, from || 1);
     const W = 120 + frets * 52, H = 170, L = 46, R = 10, T = 18, B = 26;
     const fw = (W - L - R) / frets;
     const lefty = Store.s.settings.lefty;
     const fx = x => lefty ? W - x : x;
     const rx = (x, w) => lefty ? W - x - w : x;
     const sy = i => T + (5 - i) * ((H - T - B) / 5); // hohe e-Saite oben
+    const slot = f => L + (f - from + 0.5) * fw;
     let s = `<svg viewBox="0 0 ${W} ${H}">`;
     s += `<rect x="${rx(L, W - L - R)}" y="${T - 6}" width="${W - L - R}" height="${H - T - B + 12}" rx="6" fill="#2a2018"/>`;
-    [3, 5, 7, 9].forEach(f => { if (f <= frets) s += `<circle cx="${fx(L + (f - 0.5) * fw)}" cy="${(T + H - B) / 2}" r="5" fill="#4a3a2a"/>`; });
-    if (frets >= 12) { const x = fx(L + 11.5 * fw); s += `<circle cx="${x}" cy="${T + (H - T - B) * 0.3}" r="5" fill="#4a3a2a"/><circle cx="${x}" cy="${T + (H - T - B) * 0.7}" r="5" fill="#4a3a2a"/>`; }
-    for (let f = 0; f <= frets; f++) {
-      const x = L + f * fw;
-      s += `<rect x="${rx(x - (f === 0 ? 2.5 : 1), f === 0 ? 5 : 2)}" y="${T - 6}" width="${f === 0 ? 5 : 2}" height="${H - T - B + 12}" fill="${f === 0 ? '#e9e2d0' : '#8a8f9e'}"/>`;
-      if (f > 0) s += `<text x="${fx(L + (f - 0.5) * fw)}" y="${H - 6}" class="dia-txt" font-size="11" text-anchor="middle">${f}</text>`;
+    [3, 5, 7, 9, 15, 17].forEach(f => { if (f >= from && f < from + frets) s += `<circle cx="${fx(slot(f))}" cy="${(T + H - B) / 2}" r="5" fill="#4a3a2a"/>`; });
+    if (12 >= from && 12 < from + frets) { const x = fx(slot(12)); s += `<circle cx="${x}" cy="${T + (H - T - B) * 0.3}" r="5" fill="#4a3a2a"/><circle cx="${x}" cy="${T + (H - T - B) * 0.7}" r="5" fill="#4a3a2a"/>`; }
+    for (let k = 0; k <= frets; k++) {
+      const x = L + k * fw, nut = k === 0 && from === 1;
+      s += `<rect x="${rx(x - (nut ? 2.5 : 1), nut ? 5 : 2)}" y="${T - 6}" width="${nut ? 5 : 2}" height="${H - T - B + 12}" fill="${nut ? '#e9e2d0' : '#8a8f9e'}"/>`;
+      if (k < frets) s += `<text x="${fx(L + (k + 0.5) * fw)}" y="${H - 6}" class="dia-txt" font-size="11" text-anchor="middle" ${from > 1 && k === 0 ? 'font-weight="800"' : ''}>${from + k}</text>`;
     }
     for (let i = 0; i < 6; i++) {
       s += `<rect x="${rx(L, W - L - R)}" y="${sy(i) - (1.6 - i * 0.2)}" width="${W - L - R}" height="${3.2 - i * 0.4}" fill="#cfd3de"/>`;
       s += `<text x="${fx(10)}" y="${sy(i) + 4}" class="dia-txt" font-size="12" font-weight="700" text-anchor="middle">${Music.stringLabel(i)}</text>`;
     }
     marks.forEach(m => {
-      const x = fx(m.f === 0 ? L - 17 : L + (m.f - 0.5) * fw);
+      if (m.f !== 0 && (m.f < from || m.f >= from + frets)) return;
+      const x = fx(m.f === 0 ? L - 17 : slot(m.f));
+      if (m.ghost) {
+        s += `<circle cx="${x}" cy="${sy(m.s)}" r="10" style="fill:#3a2d22;stroke:${m.root ? 'var(--accent)' : '#6b5a48'}" stroke-width="${m.root ? 2.4 : 1.4}"/>`;
+        if (m.label) s += `<text x="${x}" y="${sy(m.s) + 4}" style="fill:${m.root ? '#f1c37f' : '#cbb89c'}" font-size="10.5" font-weight="700" text-anchor="middle">${esc(m.label)}</text>`;
+        return;
+      }
       s += `<circle cx="${x}" cy="${sy(m.s)}" r="11" style="fill:${m.color || 'var(--accent)'};stroke:var(--card)" stroke-width="2"/>`;
       if (m.label) s += `<text x="${x}" y="${sy(m.s) + 4}" style="fill:#1b120b" font-size="11" font-weight="800" text-anchor="middle">${esc(m.label)}</text>`;
     });
     s += `</svg>`;
     return s;
+  }
+  /* Passender Ausschnitt für eine Liste von Bünden: ab Sattel, wenn tief genug, sonst ab der Lage. */
+  function fretWindow(fretList, minFrets = 5) {
+    const fr = fretList.filter(f => f > 0);
+    const max = Math.max(0, ...fr), min = fr.length ? Math.min(...fr) : 1;
+    const hasOpen = fretList.some(f => f === 0);
+    if (hasOpen || max <= 6) return { from: 1, frets: Math.min(15, Math.max(minFrets, max)) };
+    const from = Math.max(1, min - 1);
+    return { from, frets: Math.min(15, Math.max(minFrets, max - from + 2)) };
   }
 
   function ring(pct, label, color = 'var(--accent)') {
@@ -125,5 +143,5 @@ window.UI = (function () {
     };
   }
 
-  return { $, $$, esc, toast, vibrate, chordSvg, chordDiagram, fretboardSvg, ring, ICON, micGate };
+  return { $, $$, esc, toast, vibrate, chordSvg, chordDiagram, fretboardSvg, fretWindow, ring, ICON, micGate };
 })();
