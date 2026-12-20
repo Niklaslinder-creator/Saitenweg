@@ -1,0 +1,21 @@
+/* Offline-Cache: die App funktioniert nach dem ersten Öffnen auch ohne Internet. */
+const CACHE = 'saitenweg-v1';
+const FILES = [
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/path.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js',
+  'js/views/home.js', 'js/views/tuner.js', 'js/views/songs.js', 'js/views/practice.js', 'js/views/theory.js', 'js/views/picking.js', 'js/app.js',
+  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+];
+self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  self.clients.claim();
+});
+// Netzwerk zuerst (damit Updates sofort ankommen), sonst Cache
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
+      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+  );
+});

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Saitenweg">
+  <title>Saitenweg – Gitarre lernen</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <button class="icon-btn back hidden" id="backBtn" aria-label="Zurück">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h1 id="pageTitle">Saitenweg</h1>
+      <div class="xp-pill" id="xpPill" title="Erfahrungspunkte"><span id="xpVal">0</span> XP</div>
+    </header>
+    <main id="view" tabindex="-1"></main>
+    <nav class="tabbar" id="tabbar">
+      <a href="#/" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/></svg><span>Start</span></a>
+      <a href="#/songs" data-tab="songs"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>Lieder</span></a>
+      <a href="#/practice" data-tab="practice"><svg viewBox="0 0 24 24"><path d="M12 2v6M12 16v6M4.9 4.9l4.2 4.2M14.9 14.9l4.2 4.2M2 12h6M16 12h6"/></svg><span>Üben</span></a>
+      <a href="#/theory" data-tab="theory"><svg viewBox="0 0 24 24"><path d="M4 19.5V5a2 2 0 012-2h14v16H6.5a2.5 2.5 0 000 5H20"/></svg><span>Theorie</span></a>
+      <a href="#/tuner" data-tab="tuner"><svg viewBox="0 0 24 24"><path d="M12 21a9 9 0 110-18 9 9 0 010 18z"/><path d="M12 12l4-5"/></svg><span>Stimmen</span></a>
+    </nav>
+    <div id="toast" class="toast"></div>
+  </div>
+
+  <script src="js/music.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/data-chords.js"></script>
+  <script src="js/data-songs.js"></script>
+  <script src="js/path.js"></script>
+  <script src="js/sheet.js"></script>
+  <script src="js/strum.js"></script>
+  <script src="js/tabs.js"></script>
+  <script src="js/views/home.js"></script>
+  <script src="js/views/tuner.js"></script>
+  <script src="js/views/songs.js"></script>
+  <script src="js/views/practice.js"></script>
+  <script src="js/views/theory.js"></script>
+  <script src="js/views/picking.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

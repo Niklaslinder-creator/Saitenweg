@@ -1,0 +1,344 @@
+/* Chord-Sheets: Akkorde über dem Text, Import (Ultimate-Guitar-Stil, ChordPro), Transponieren,
+   Capo-Varianten, Vereinfachen, Schwierigkeit. */
+window.Sheet = (function () {
+  const QUAL_RE = /^(m(?!aj)|min|maj|M|dim|aug|\+|°|ø|sus)?(\d{1,2})?((?:sus[24]?|add\d{1,2}|b5|#5|b9|#9|#11|b13|maj\d{0,2}))*$/;
+
+  /* Eingabe-Akkord (auch deutsch: H, Fis, Es, B) → interner Name (international, # / b). null = kein Akkord. */
+  function normalize(tok, german = Music.german) {
+    tok = tok.replace(/[()]/g, '');
+    let bass = '';
+    const slash = tok.indexOf('/');
+    if (slash > 0) {
+      const b = normRoot(tok.slice(slash + 1), german, true);
+      if (!b) return null;
+      bass = '/' + b.root;
+      tok = tok.slice(0, slash);
+    }
+    const r = normRoot(tok, german, false);
+    if (!r) return null;
+    let q = r.rest;
+    q = q.replace(/^min/, 'm').replace(/^M7$/, 'maj7').replace(/^M$/, '').replace(/^maj$/, '')
+      .replace(/^°/, 'dim').replace(/^\+/, 'aug').replace(/^ø7?/, 'm7b5').replace(/^sus$/, 'sus4')
+      .replace(/^2$/, 'sus2').replace(/^4$/, 'sus4').replace(/add2/, 'add9');
+    return r.root + q + bass;
+  }
+  // Grundton finden; probiert die Vorzeichen-Varianten so, dass der Rest ein gültiger Akkordtyp ist
+  function normRoot(tok, german, bassOnly) {
+    const root0 = tok[0];
+    if (!root0 || !/[A-H]/.test(root0)) return null;
+    for (const acc0 of ['is', 'es', '#', 'b', 's', '']) {
+      if (!tok.startsWith(root0 + acc0, 0) || (acc0 && tok.slice(1, 1 + acc0.length) !== acc0)) continue;
+      if (acc0 === 's' && !/[AE]/.test(root0)) continue;
+      const rest = tok.slice(1 + acc0.length);
+      if (bassOnly ? rest !== '' : !QUAL_RE.test(rest)) continue;
+      let root = root0, acc = acc0;
+      if (acc === 'is') acc = '#';
+      if (acc === 'es' || acc === 's') acc = 'b';
+      if (root === 'H') root = 'B';
+      else if (root === 'B' && !acc && german) acc = 'b';
+      return { root: root + acc, rest };
+    }
+    return null;
+  }
+  const isChord = t => !!normalize(t);
+
+  const NOISE = /^(\|+|-+|\/+|x\d+|\(x\d+\)|\d+x|N\.?C\.?|\*+|%|:|\.{2,}|\(|\))$/i;
+  function chordLineInfo(line) {
+    const toks = line.trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) return null;
+    const real = toks.filter(t => !NOISE.test(t));
+    if (!real.length) return null;
+    const good = real.filter(isChord);
+    if (good.length === 0 || good.length / real.length < 0.6) return null;
+    return { good, bad: real.filter(t => !isChord(t)) };
+  }
+  // Akkordzeile → [{c, pos}] mit Spaltenposition
+  function chordsWithPos(line) {
+    const out = [];
+    const re = /\S+/g;
+    let m;
+    while ((m = re.exec(line))) {
+      if (NOISE.test(m[0])) continue;
+      // "C|G" oder "C-G" als zwei Akkorde
+      const parts = m[0].split(/[|]/).filter(Boolean);
+      let off = 0;
+      parts.forEach(p => { const n = normalize(p); if (n) out.push({ c: n, pos: m.index + off }); off += p.length + 1; });
+    }
+    return out;
+  }
+  const TAB_RE = /^\s*[eEBGDAbgdaHh]?\s*[|:]?[-0-9hpbrx\/\\~|*().^ ]{6,}\|?\s*$/;
+  const isTabLine = l => TAB_RE.test(l) && /-{3,}/.test(l) && /[|]/.test(l);
+
+  /* Text → Lied-Objekt {title, artist, capo, tuning, sections:[{name, lines:[{lyric, chords:[{c,pos}]}|{tab}]}]} */
+  function parse(text) {
+    const rows = text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
+    const song = { capo: 0, tuning: null, sections: [], bad: [] };
+    let sec = null;
+    const newSec = name => { sec = { name, lines: [] }; song.sections.push(sec); };
+    const bad = new Set();
+    for (let i = 0; i < rows.length; i++) {
+      const raw = rows[i].replace(/\s+$/, '');
+      const t = raw.trim();
+      if (!t) continue;
+      // Metadaten
+      let m;
+      if ((m = /^(?:capo|kapo|kapodaster)\s*[:\-]?\s*(\d{1,2})/i.exec(t)) || (m = /^(?:capo|kapo)\s*(?:on|im|auf)?\s*(\d{1,2})/i.exec(t))) { song.capo = +m[1]; continue; }
+      if (/^(?:capo|kapo)\b.*\b(no|kein|none)\b/i.test(t)) continue;
+      if ((m = /^(?:tuning|stimmung)\s*[:\-]\s*(.+)$/i.exec(t))) { song.tuning = guessTuning(m[1]); continue; }
+      if (/^(?:half step down|halbton tiefer)/i.test(t)) { song.tuning = 'half-down'; continue; }
+      if ((m = /^(?:title|titel)\s*:\s*(.+)$/i.exec(t)) || (m = /^\{(?:title|t):\s*(.+)\}$/i.exec(t))) { song.title = m[1].trim(); continue; }
+      if ((m = /^(?:artist|interpret|künstler)\s*:\s*(.+)$/i.exec(t)) || (m = /^\{(?:artist|subtitle|st):\s*(.+)\}$/i.exec(t))) { song.artist = m[1].trim(); continue; }
+      if ((m = /^\{(?:capo):\s*(\d+)\}$/i.exec(t))) { song.capo = +m[1]; continue; }
+      if ((m = /^\{(?:tempo):\s*(\d+)\}$/i.exec(t))) { song.bpm = +m[1]; continue; }
+      if ((m = /^(?:tempo|bpm)\s*[:\-]?\s*(\d{2,3})/i.exec(t))) { song.bpm = +m[1]; continue; }
+      if ((m = /^\{(?:start_of_|so)(\w+)(?::\s*(.+))?\}$/i.exec(t))) { newSec(m[2] || sectionName(m[1])); continue; }
+      if (/^\{(?:end_of_|eo)\w+\}$/i.test(t) || /^\{.*\}$/.test(t)) continue;
+      // Abschnitts-Überschrift: [Verse 1], [Chorus], Refrain:, Strophe 2:
+      if ((m = /^\[([^\]]{1,40})\]$/.exec(t)) && !isChord(m[1])) { newSec(sectionName(m[1])); continue; }
+      if ((m = /^((?:verse|strophe|chorus|refrain|bridge|intro|outro|pre-?chorus|interlude|solo|instrumental|zwischenspiel|vers)\s*\d*)\s*:?\s*$/i.exec(t))) { newSec(sectionName(m[1])); continue; }
+      if (!sec) newSec('');
+      // Tab-Block
+      if (isTabLine(raw)) {
+        const block = [raw];
+        while (i + 1 < rows.length && (isTabLine(rows[i + 1]) || (rows[i + 1].trim() && block.length % 6 !== 0 && /[-|]{4,}/.test(rows[i + 1])))) block.push(rows[++i].replace(/\s+$/, ''));
+        sec.lines.push({ tab: block.join('\n') });
+        continue;
+      }
+      // ChordPro inline: [C]Text [G]mehr
+      if (/\[[A-H][^\]]{0,10}\]/.test(raw) && (raw.match(/\[([^\]]+)\]/g) || []).every(x => isChord(x.slice(1, -1)))) {
+        const chords = []; let lyric = '';
+        raw.split(/(\[[^\]]+\])/).forEach(part => {
+          if (/^\[.*\]$/.test(part)) chords.push({ c: normalize(part.slice(1, -1)), pos: lyric.length });
+          else lyric += part;
+        });
+        sec.lines.push({ lyric, chords });
+        continue;
+      }
+      const info = chordLineInfo(raw);
+      if (info) {
+        info.bad.forEach(b => bad.add(b));
+        const chords = chordsWithPos(raw);
+        const next = rows[i + 1] !== undefined ? rows[i + 1].replace(/\s+$/, '') : '';
+        if (next.trim() && !chordLineInfo(next) && !isTabLine(next) && !/^\[.*\]$/.test(next.trim()) && !/^\{.*\}$/.test(next.trim())) {
+          sec.lines.push({ lyric: next, chords });
+          i++;
+        } else sec.lines.push({ lyric: '', chords });
+        continue;
+      }
+      sec.lines.push({ lyric: raw, chords: [] });
+    }
+    // Einrückung gemeinsam entfernen, damit Akkorde über dem Text bleiben
+    song.sections.forEach(s => s.lines.forEach(l => {
+      if (l.tab || !l.lyric) return;
+      const ind = Math.min(l.lyric.search(/\S/), ...l.chords.map(c => c.pos));
+      if (ind > 0) { l.lyric = l.lyric.slice(ind); l.chords.forEach(c => c.pos -= ind); }
+    }));
+    song.sections = song.sections.filter(s => s.lines.length);
+    song.bad = [...bad];
+    return song;
+  }
+  function sectionName(n) {
+    const map = { verse: 'Strophe', chorus: 'Refrain', bridge: 'Bridge', intro: 'Intro', outro: 'Outro', 'pre-chorus': 'Pre-Chorus', prechorus: 'Pre-Chorus', interlude: 'Zwischenspiel', solo: 'Solo', instrumental: 'Instrumental', tab: 'Tab', vers: 'Strophe' };
+    const m = /^([a-zA-ZäöüÄÖÜ\- ]+?)\s*(\d*)$/.exec(n.trim());
+    if (!m) return n.trim();
+    const k = m[1].toLowerCase().trim();
+    return (map[k] || m[1].trim().replace(/^\w/, c => c.toUpperCase())) + (m[2] ? ' ' + m[2] : '');
+  }
+  function guessTuning(s) {
+    const t = s.toLowerCase().replace(/\s+/g, ' ').trim();
+    if (/half|halbton|eb ab|e♭|d# g#/.test(t)) return 'half-down';
+    if (/drop ?d|d a d g b e|d a d g h e/.test(t)) return 'drop-d';
+    if (/whole|ganzton|d g c f a d/.test(t)) return 'whole-down';
+    if (/open ?g/.test(t)) return 'open-g';
+    if (/open ?d/.test(t)) return 'open-d';
+    if (/dadgad/.test(t)) return 'dadgad';
+    return null;
+  }
+
+  /* Bisheriges Lied-Format (Takte pro Zeile) → Chord-Sheet-Format */
+  function fromBars(song) {
+    const lines = song.lines.map(ln => {
+      const bars = [];
+      ln.c.split(/\s+/).forEach(tok => {
+        const parts = tok.split('|');
+        parts.forEach(c => bars.push({ c, beats: song.bpb / parts.length }));
+      });
+      const merged = [];
+      bars.forEach(b => { const last = merged[merged.length - 1]; if (last && last.c === b.c) last.beats += b.beats; else merged.push(Object.assign({}, b)); });
+      const total = merged.reduce((a, b) => a + b.beats, 0);
+      const L = Math.max(ln.l.length, merged.length * 6);
+      let acc = 0;
+      const chords = merged.map(b => { const pos = Math.round(L * acc / total); acc += b.beats; return { c: b.c, pos, beats: b.beats }; });
+      // Position auf Wortanfang schieben
+      chords.forEach(ch => { if (ch.pos > 0 && ch.pos < ln.l.length) { const sp = ln.l.lastIndexOf(' ', ch.pos); if (sp >= 0 && ch.pos - sp < 6) ch.pos = sp + 1; } });
+      for (let k = 1; k < chords.length; k++) if (chords[k].pos <= chords[k - 1].pos) chords[k].pos = chords[k - 1].pos + 1;
+      return { lyric: ln.l, chords };
+    });
+    return { name: '', lines };
+  }
+  function sectionsOf(song) {
+    if (song.sections) return song.sections;
+    if (!song._sections) song._sections = [fromBars(song)];
+    return song._sections;
+  }
+
+  /* Transponieren */
+  function transpose(name, n, preferFlat) {
+    if (!n) return name;
+    const m = /^([A-G])(#|b)?([^/]*)(?:\/([A-G])(#|b)?)?$/.exec(name);
+    if (!m) return name;
+    const sh = (r, a) => {
+      let pc = Music.SHARP.indexOf(r) + (a === '#' ? 1 : a === 'b' ? -1 : 0);
+      pc = ((pc + n) % 12 + 12) % 12;
+      return (preferFlat ? Music.FLAT : Music.SHARP)[pc];
+    };
+    return sh(m[1], m[2]) + m[3] + (m[4] ? '/' + sh(m[4], m[5]) : '');
+  }
+  function usesFlats(chords) {
+    let f = 0, s = 0;
+    chords.forEach(c => { if (/^[A-G]b/.test(c)) f++; if (/^[A-G]#/.test(c)) s++; });
+    return f > s;
+  }
+  function keyPrefersFlat(chord) {
+    const p = Music.parseChord(chord);
+    if (!p) return false;
+    const minor = /^m(?!aj)/.test(p.type);
+    return minor ? [0, 2, 5, 7, 10, 3].includes(p.root) : [1, 3, 5, 8, 10].includes(p.root);
+  }
+
+  /* Schwierigkeit eines Griffs (1 = leicht offen, 4 = schwer) */
+  function difficulty(name) {
+    const c = CHORDS[name];
+    if (c) return c.barre ? 3 : c.level === 1 ? 1 : 1.4;
+    const g = getChord(name);
+    if (g && !g.approx) return g.barre ? 3.5 : 2.5;
+    return 4;
+  }
+  /* Vereinfachen: Zusätze weglassen, schwere Griffe durch leichte Varianten ersetzen */
+  const EASY_SUBS = { 'F': 'Fmaj7', 'Bm': 'Bm7', 'B': 'B7', 'F#m': 'F#m', 'Fm': 'Fm', 'Bb': 'Bb', 'Gm': 'Gm', 'Cm': 'Cm', 'C#m': 'C#m' };
+  function simplify(name) {
+    const c0 = CHORDS[name];
+    if (c0 && !c0.barre) return name;
+    const m = /^([A-G](?:#|b)?)([^/]*)/.exec(name);
+    if (!m) return name;
+    const root = m[1], q = m[2];
+    const base = root + q;
+    if (CHORDS[base] && !CHORDS[base].barre) return base;
+    let red;
+    if (/^m(?!aj)/.test(q) || /^dim/.test(q)) red = (CHORDS[root + 'm7'] && /^m7/.test(q) && !CHORDS[root + 'm7'].barre) ? root + 'm7' : root + 'm';
+    else if (/^7|^9|^13|^11/.test(q) && CHORDS[root + '7'] && !CHORDS[root + '7'].barre) red = root + '7';
+    else red = root;
+    if (q === '5') red = CHORDS[root + '5'] ? root + '5' : root;
+    return EASY_SUBS[red] || red;
+  }
+
+  /* Akkorde im Lied mit Häufigkeit */
+  function chordCounts(song) {
+    const counts = {};
+    sectionsOf(song).forEach(s => s.lines.forEach(l => (l.chords || []).forEach(ch => { counts[ch.c] = (counts[ch.c] || 0) + 1; })));
+    return counts;
+  }
+  /* Variante: {capo, transpose, simple} → Funktion Originalakkord → angezeigter Griff */
+  function mapper(song, v) {
+    const counts = chordCounts(song);
+    const orig = Object.keys(counts);
+    const shift = (song.capo || 0) + (v.transpose || 0) - (v.capo || 0);
+    const first = orig[0] ? transpose(orig[0], (song.capo || 0) + (v.transpose || 0) - (v.capo || 0)) : null;
+    const flat = usesFlats(orig) && shift === 0 ? true : first ? keyPrefersFlat(first) : false;
+    const cache = {};
+    return c => {
+      if (c in cache) return cache[c];
+      let r = transpose(c, shift, flat);
+      if (v.simple) r = simplify(r);
+      return (cache[c] = r);
+    };
+  }
+  function variantScore(song, v) {
+    const counts = chordCounts(song);
+    const map = mapper(song, v);
+    let sc = 0, n = 0;
+    Object.entries(counts).forEach(([c, k]) => { sc += difficulty(map(c)) * k; n += k; });
+    return n ? sc / n + (v.capo || 0) * 0.04 : 0;
+  }
+  /* Leichteste Capo-Position (0–7) */
+  function bestCapo(song, simple, transposeBy = 0) {
+    let best = { capo: 0, score: 1e9 };
+    for (let capo = 0; capo <= 7; capo++) {
+      const s = variantScore(song, { capo, simple, transpose: transposeBy });
+      if (s < best.score - 1e-9) best = { capo, score: s };
+    }
+    return best;
+  }
+  function soundingKey(song, v) {
+    const counts = chordCounts(song);
+    const first = Object.keys(counts)[0];
+    if (!first) return '';
+    const k = transpose(first, (song.capo || 0) + (v.transpose || 0), keyPrefersFlat(transpose(first, (song.capo || 0) + (v.transpose || 0), false)));
+    const m = /^([A-G](?:#|b)?)(.*?)(?:\/.*)?$/.exec(k);
+    return m ? m[1] + (/^m(?!aj)/.test(m[2]) ? 'm' : '') : k;
+  }
+
+  /* Zeile mit Akkorden über dem Text als HTML. map = Akkord-Abbildung, lineId für Hervorhebung */
+  function lineHtml(line, map, lineId) {
+    const esc = UI.esc;
+    if (line.tab) return `<pre class="tabblock">${esc(line.tab)}</pre>`;
+    const chords = (line.chords || []).slice().sort((a, b) => a.pos - b.pos);
+    const lyric = line.lyric || '';
+    if (!chords.length) return lyric.trim() ? `<div class="sl lyr">${esc(lyric)}</div>` : '';
+    const chordTag = (ch, k) => `<b class="cc" data-l="${lineId}" data-k="${k}">${esc(Music.displayChord(map(ch.c)))}</b>`;
+    if (!lyric.trim()) return `<div class="sl only">${chords.map((ch, k) => chordTag(ch, k)).join('')}</div>`;
+    // Text in Wörter teilen, Akkorde dem Wort zuordnen, in dem sie beginnen
+    const words = [];
+    const re = /\S+\s*|\s+/g;
+    let m;
+    while ((m = re.exec(lyric))) words.push({ text: m[0], start: m.index, end: m.index + m[0].length, ch: [] });
+    chords.forEach((ch, k) => {
+      let w = words.find(w => ch.pos >= w.start && ch.pos < w.end);
+      if (!w) { w = { text: ' ', start: lyric.length, end: lyric.length + 1, ch: [] }; words.push(w); }
+      w.ch.push({ ch, k });
+    });
+    return `<div class="sl">${words.map(w => `<span class="w"><span class="c">${w.ch.map(x => chordTag(x.ch, x.k)).join('') || '&nbsp;'}</span><span class="t">${esc(w.text)}</span></span>`).join('')}</div>`;
+  }
+
+  /* Zeitleiste fürs Mitspielen: [{chord, start, beats, li, k, sec}] */
+  function timeline(song, map, beatsPerChord) {
+    const ev = [];
+    let beat = 0, li = 0;
+    const flat = [];
+    sectionsOf(song).forEach((s, si) => s.lines.forEach(l => { flat.push({ line: l, sec: s.name, si }); }));
+    flat.forEach((f, i) => {
+      (f.line.chords || []).slice().sort((a, b) => a.pos - b.pos).forEach((ch, k) => {
+        const beats = ch.beats || beatsPerChord;
+        ev.push({ chord: map(ch.c), start: beat, beats, li: i, k, sec: f.sec });
+        beat += beats;
+      });
+    });
+    return { events: ev, totalBeats: beat, flat };
+  }
+
+  /* Lied als Text (zum Bearbeiten) */
+  function toText(song) {
+    let out = '';
+    if (song.capo) out += `Capo ${song.capo}\n`;
+    sectionsOf(song).forEach(s => {
+      if (s.name) out += `\n[${s.name}]\n`;
+      s.lines.forEach(l => {
+        if (l.tab) { out += l.tab + '\n'; return; }
+        if (l.chords && l.chords.length) {
+          let row = '';
+          l.chords.slice().sort((a, b) => a.pos - b.pos).forEach(ch => {
+            const name = Music.displayChord(ch.c);
+            if (row.length < ch.pos) row = row.padEnd(ch.pos, ' ');
+            else if (row.length) row += ' ';
+            row += name;
+          });
+          out += row + '\n';
+        }
+        if (l.lyric) out += l.lyric + '\n';
+      });
+    });
+    return out.trim();
+  }
+
+  return { normalize, isChord, parse, sectionsOf, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, timeline, toText, sectionName };
+})();

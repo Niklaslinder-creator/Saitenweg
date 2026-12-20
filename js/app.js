@@ -1,0 +1,77 @@
+/* Router und App-Start */
+(function () {
+  const { $, $$ } = UI;
+  let cleanup = null;
+
+  const routes = [
+    { re: /^\/?$/, tab: 'home', title: 'Saitenweg', view: p => Views.home },
+    { re: /^\/path$/, tab: 'home', title: 'Dein Weg', back: '#/', view: () => Views.path },
+    { re: /^\/welcome$/, tab: 'home', title: 'Willkommen', view: () => Views.welcome },
+    { re: /^\/settings$/, tab: 'home', title: 'Einstellungen', back: '#/', view: () => Views.settings },
+    { re: /^\/tuner$/, tab: 'tuner', title: 'Stimmgerät', view: () => Views.tuner },
+    { re: /^\/songs$/, tab: 'songs', title: 'Lieder', view: () => Views.songs },
+    { re: /^\/songs\/new$/, tab: 'songs', title: 'Neues Lied', back: '#/songs', view: () => Views.songEdit },
+    { re: /^\/songs\/([\w-]+)\/edit$/, tab: 'songs', title: 'Lied bearbeiten', back: '#/songs', view: () => Views.songEdit },
+    { re: /^\/songs\/([\w-]+)$/, tab: 'songs', title: 'Lied', back: '#/songs', view: () => Views.song },
+    { re: /^\/songs\/([\w-]+)\/play$/, tab: 'songs', title: 'Mitspielen', back: null, view: () => Views.songPlay },
+    { re: /^\/picking$/, tab: 'songs', title: 'Fingerpicking', back: '#/songs', view: () => Views.picking },
+    { re: /^\/picking-new$/, tab: 'songs', title: 'Tab einfügen', back: '#/picking', view: () => Views.pickingNew },
+    { re: /^\/picking\/([\w-]+)$/, tab: 'songs', title: 'Tab', back: '#/picking', view: () => Views.pickingPlay },
+    { re: /^\/practice$/, tab: 'practice', title: 'Üben', view: () => Views.practice },
+    { re: /^\/practice\/([\w-]+)$/, tab: 'practice', title: 'Üben', back: '#/practice', view: () => Views.practiceItem },
+    { re: /^\/theory$/, tab: 'theory', title: 'Theorie', view: () => Views.theory },
+    { re: /^\/theory\/([\w-]+)$/, tab: 'theory', title: 'Theorie', back: '#/theory', view: () => Views.quiz },
+  ];
+
+  function render() {
+    if (cleanup) { try { cleanup(); } catch (e) { console.error(e); } cleanup = null; }
+    const full = location.hash.replace(/^#/, '') || '/';
+    const [path, qs] = full.split('?');
+    const query = Object.fromEntries(new URLSearchParams(qs || ''));
+    let r = routes.find(x => x.re.test(path)) || routes[0];
+    const params = (r.re.exec(path) || []).slice(1);
+    const el = $('#view');
+    el.innerHTML = '';
+    el.className = 'fade-in';
+    void el.offsetWidth;
+    $('#pageTitle').textContent = r.title;
+    $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === r.tab));
+    const back = $('#backBtn');
+    let backTarget = r.back;
+    if (r.re.source.includes('play')) backTarget = '#/songs/' + params[0];
+    back.classList.toggle('hidden', !backTarget);
+    back.onclick = () => { location.hash = backTarget; };
+    const ctx = { query, setTitle: t => { $('#pageTitle').textContent = t; } };
+    cleanup = r.view()(el, params, ctx) || null;
+    window.scrollTo(0, 0);
+  }
+
+  function updateXp() { $('#xpVal').textContent = Store.s.xp; }
+  window.addEventListener('xp', e => {
+    updateXp();
+    const pill = $('#xpPill');
+    pill.animate([{ transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 300 });
+  });
+
+  /* Farbthema: Holz (dunkel), Notenpapier (hell) oder automatisch */
+  window.applyTheme = function () {
+    const t = Store.s.settings.theme || 'wood';
+    const dark = t === 'auto' ? !window.matchMedia('(prefers-color-scheme: light)').matches : t === 'wood';
+    document.documentElement.dataset.theme = dark ? 'wood' : 'paper';
+    const m = document.querySelector('meta[name=theme-color]');
+    if (m) m.content = dark ? '#15100d' : '#f3ebdc';
+  };
+  applyTheme();
+  window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+  Music.setGerman(Store.s.settings.german);
+  Music.setTuning(Store.s.settings.tuning);
+  window.addEventListener('hashchange', render);
+  updateXp();
+  if (!Store.s.onboarded && !location.hash.startsWith('#/welcome')) location.replace('#/welcome');
+  render();
+
+  // Offline-Fähigkeit (nur wenn über http(s) geöffnet)
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+})();
