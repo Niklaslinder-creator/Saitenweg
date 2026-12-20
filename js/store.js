@@ -69,7 +69,7 @@ window.Store = (function () {
   }
   function recordSong(id, score) {
     const s = state.songs[id] || { best: 0, plays: 0 };
-    s.plays++; s.best = Math.max(s.best, score);
+    s.plays++; s.best = Math.max(s.best, score); s.last = Date.now();
     state.songs[id] = s; save();
   }
   function recordChord(name, hit) {

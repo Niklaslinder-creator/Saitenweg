@@ -1,7 +1,7 @@
 # Projektkontext: Saitenweg (Gitarren-Lern-App)
 
 Diese Datei hält den Stand des Projekts fest, damit jede neue Sitzung sofort weiß, worum es geht.
-Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, nachts (Version 2.0)**
+Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, nachts (Version 2.1)**
 
 ## Ziel (Wünsche von opkp)
 
@@ -26,7 +26,7 @@ Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, n
 | Thema | Entscheidung | Warum |
 |---|---|---|
 | Plattform | Web-App als PWA (installierbar am iPhone, läuft offline) | Ein Code für Mac und Handy, kein App-Store nötig |
-| Hosting | GitHub Pages, Repo `Niklaslinder-creator/saitenweg` (öffentlich), URL `https://niklaslinder-creator.github.io/saitenweg/` | Kostenlos; iPhone braucht https fürs Mikrofon |
+| Hosting | GitHub Pages, Repo `Niklaslinder-creator/Saitenweg` (öffentlich), URL `https://niklaslinder-creator.github.io/Saitenweg/` | Kostenlos; iPhone braucht https fürs Mikrofon |
 | Technik | Reines HTML/CSS/JS, keine Bibliotheken, kein Build | Läuft überall, leicht später zu ändern |
 | Daten | Nur `localStorage` auf dem Gerät, Export/Import als JSON | Kein Server, kein Konto, privat |
 | Tonerkennung | YIN (Einzeltöne), Chroma-Vektor + Akkordvorlagen (Akkorde), Stimmung wird berücksichtigt | Läuft komplett lokal |
@@ -37,16 +37,16 @@ Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, n
 | Notennamen | Standard deutsch (H statt B), umschaltbar | opkp schreibt Deutsch |
 | Name | „Saitenweg“ ist Arbeitstitel | opkp kann ihn jederzeit ändern |
 
-## Stand (Version 2.0)
+## Stand (Version 2.1)
 
 Arbeitsordner: `/mnt/project-files/gitarren-app/` (Projektdateien) und Git-Repo (siehe oben). Kopie am Mac: `~/IdeaProjects/Saitenweg/` (Stand von Version 1.0, wird bei Gelegenheit aktualisiert).
 
 Fertig:
-- **Start**: Tagesziel, Streak, Level/XP, Wochenübersicht, Lernpfad-Vorschau
-- **Lernpfad**: 45 Schritte in 3 Kapiteln (Erste Schritte, Sicher begleiten, Weiterkommen). Kapitel 3 für opkps Niveau: Noten lesen, Tonleitern, Picking-Stücke, eigenes Lied, Barré, Tonfolgen-Echo. Willkommen mit 4 Niveaustufen.
+- **Start**: Tagestraining (täglich neu erzeugter Plan aus 7 Punkten, ca. 15 Min, Bonus-XP), Tagesziel, Streak, Level/XP, Wochenübersicht, Lernpfad-Vorschau
+- **Lernpfad**: 44 Schritte in 3 Kapiteln (Erste Schritte, Sicher begleiten, Weiterkommen). Kapitel 3 für opkps Niveau: Noten lesen, Tonleitern, Picking-Stücke, eigenes Lied, Barré, Tonfolgen-Echo. Willkommen mit 4 Niveaustufen.
 - **Lieder**: 9 gemeinfreie Stücke; Chord-Sheet-Import (Akkorde über Text, ChordPro `[C]`, Abschnitte, Capo/Tuning/Titel erkennen, deutsche Akkordnamen); Versionen Original/ohne Capo/leichter mit Capo/vereinfacht; Transponieren; 14 Anschlagmuster zum Anhören; Mitspielen mit Lauflinie, Textzeile, Einzählen, Mikrofon-Wertung, Begleitung; Auto-Scroll; YouTube-Referenz
 - **Fingerpicking**: Tab-Player mit Griffbrett (aktueller + nächster Ton), Modi Mitspielen/Warten/Anhören, Schleife, Tempo; 7 Stücke (p-i-m-a, Travis, Rising Sun gezupft, Ode an die Freude, Greensleeves, Für Elise, Romanze); Text-Tab-Import
-- **Üben**: Akkord-Trainer, Akkordwechsel (30/60 s, Mikro zählt automatisch), Noten-Finder, Noten spielen (Note im System lesen und spielen), Tonleitern & Tonfolgen (11 Übungen, Griffbrett zeigt die ganze Lage blass, Grundtöne umrandet), Tonfolgen-Echo (App spielt vor, du spielst nach, wird länger), Metronom, Akkord-Bibliothek
+- **Üben**: Akkord-Trainer, Akkordwechsel (30/60 s, Mikro zählt automatisch), Rhythmus-Trainer (Anschlag-Erkennung per Mikrofon, misst Timing gegen Klick, kalibriert die Mikrofon-Verzögerung beim Einzählen), Aufnehmen & anhören (Aufnahmen in IndexedDB auf dem Gerät), Noten-Finder, Noten spielen (Note im System lesen und spielen), Tonleitern & Tonfolgen (11 Übungen, Griffbrett zeigt die ganze Lage blass, Grundtöne umrandet), Tonfolgen-Echo (App spielt vor, du spielst nach, wird länger), Metronom, Akkord-Bibliothek
 - **Theorie**: 7 Themen mit Lektion + je 10 Aufgaben (Grundlagen/Tabs, Griffbrett, Noten lesen, Intervalle, Gehörbildung, Akkordaufbau, Tonarten/Stufen)
 - **Stimmgerät**: 11 Stimmungen + chromatisch, Nadel, Cent-Anzeige, Referenztöne
 - **Einstellungen**: Design Holz/Papier/auto, deutsche Notennamen, Linkshänder, Klick, Tagesziel, Mikro-Empfindlichkeit, Kammerton, Sicherung
@@ -54,8 +54,7 @@ Fertig:
 
 ## Ideen für später
 
-- Anschlagmuster-Trainer mit Rhythmus-Erkennung
-- Aufnahme-Funktion zum Selbst-Anhören
+- Erkennung von Ab- und Aufschlag (Richtung) im Rhythmus-Trainer
 - Mehr Tonleiter-Lagen (CAGED), Akkord-Umkehrungen
 - Synchronisation Video ↔ Lauflinie
 - Fortschritt zwischen iPhone und Mac abgleichen (z. B. per Datei)
@@ -64,3 +63,4 @@ Fertig:
 
 - 20.12.2026 abends: Projekt gestartet, Anforderungen aufgenommen, Prototyp 1.0 gebaut und getestet, auf den Mac gelegt.
 - 20./21.12.2026 nachts: Antworten von opkp eingearbeitet → Version 2.0: Stimmungen, Chord-Sheet-Import mit Versionen, Strumming-Pattern, Fingerpicking-Tabs, neues Design, Akkordwechsel 30/60 s, Noten lesen, Tonleitern & Echo, YouTube-Referenz, Lernpfad Kapitel 3. Auf GitHub veröffentlicht. Fehler behoben: Intervall-Quiz konnte hängen bleiben.
+- 21.12.2026 nachts: Version 2.1: Rhythmus-Trainer, Tagestraining, Aufnehmen & anhören, Üben-Seite neu gegliedert.

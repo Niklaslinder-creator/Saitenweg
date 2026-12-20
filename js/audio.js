@@ -205,8 +205,8 @@ window.AudioEngine = (function () {
     list.forEach((m, i) => playMidi(m, i * 0.03, 0.45));
   }
 
-  function click(time, accent) {
-    if (!Store.s.settings.clickSound) return;
+  function click(time, accent, force) {
+    if (!Store.s.settings.clickSound && !force) return;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.frequency.value = accent ? 1600 : 1000;
     g.gain.setValueAtTime(0.0001, time);
@@ -264,5 +264,32 @@ window.AudioEngine = (function () {
     return clock;
   }
 
-  return { ensure, startMic, stopMic, micActive, detectPitch, chroma, matchChord, chordScore, playMidi, strum, strumAt, createClock, click, get ctx() { return ctx; } };
+  /* Anschlag-Erkennung (Onsets): sucht in kleinen Blöcken (128 Samples ≈ 3 ms) nach plötzlichen Lautstärkesprüngen.
+     Liefert [{ t (AudioContext-Zeit), level }]. Vor einer Messung resetOnsets() aufrufen. */
+  let onset = { lastT: 0, avg: 0, lastOnset: -1, warm: true };
+  function resetOnsets() { onset = { lastT: ctx ? ctx.currentTime : 0, avg: 0, lastOnset: -1, warm: true }; }
+  function pollOnsets(minLevel) {
+    if (!pitchAn) return [];
+    if (minLevel === undefined) minLevel = gate() * 0.5;
+    pitchAn.getFloatTimeDomainData(timeBuf);
+    const N = timeBuf.length, sr = ctx.sampleRate, now = ctx.currentTime, B = 128, out = [];
+    for (let i = 0; i + B <= N; i += B) {
+      const tEnd = now - (N - i - B) / sr;
+      if (tEnd <= onset.lastT + 1e-5) continue;
+      onset.lastT = tEnd;
+      // Energie der ersten Differenz (betont den Anschlag-Transienten gegenüber dem Nachklingen)
+      let e = 0;
+      for (let k = Math.max(1, i); k < i + B; k++) { const v = timeBuf[k] - timeBuf[k - 1]; e += v * v; }
+      e = Math.sqrt(e / B);
+      if (!onset.warm && e > minLevel && e > onset.avg * 1.5 && tEnd - onset.lastOnset > 0.07) {
+        out.push({ t: tEnd - B / sr, level: e });
+        onset.lastOnset = tEnd;
+      }
+      onset.avg = onset.avg * 0.95 + e * 0.05;
+    }
+    onset.warm = false;
+    return out;
+  }
+
+  return { ensure, startMic, stopMic, micActive, detectPitch, chroma, matchChord, chordScore, playMidi, strum, strumAt, createClock, click, resetOnsets, pollOnsets, get ctx() { return ctx; }, get stream() { return micStream; } };
 })();

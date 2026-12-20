@@ -7,7 +7,7 @@ Dein Fortschritt wird nur auf deinem Gerät gespeichert.
 
 ## Am iPhone
 
-Die App liegt auf GitHub Pages: **https://niklaslinder-creator.github.io/saitenweg/**
+Die App liegt auf GitHub Pages: **https://niklaslinder-creator.github.io/Saitenweg/**
 
 1. Link in **Safari** öffnen.
 2. Teilen-Symbol → **„Zum Home-Bildschirm“**. Danach startet sie wie eine normale App, auch offline.
@@ -28,10 +28,10 @@ Oder einfach den GitHub-Pages-Link oben im Browser öffnen.
 
 | Bereich   | Funktionen |
 |-----------|-----------|
-| Start     | Tagesziel, Streak, Level, Wochenübersicht, Lernpfad mit 45 Schritten in 3 Kapiteln |
+| Start     | **Tagestraining** (täglicher Plan, ca. 15 Min), Tagesziel, Streak, Level, Wochenübersicht, Lernpfad mit 44 Schritten in 3 Kapiteln |
 | Lieder    | 9 gemeinfreie Lieder; **Chord-Sheets einfügen** (z. B. von Ultimate Guitar kopiert) → Mitspiel-Lied; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; 14 Anschlagmuster zum Anhören; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; YouTube-Referenzvideo pro Lied |
 | Fingerpicking | Tab-Player mit Griffbrett-Anzeige (welche Saite, welcher Bund), Modi Mitspielen / Warten auf mich / Anhören; 7 Übungen und Stücke; Text-Tabs einfügen |
-| Üben      | Akkord-Trainer, Akkordwechsel (30 oder 60 s, zählt per Mikrofon), Noten-Finder, Noten spielen (vom Notenblatt), **Tonleitern & Tonfolgen** (11 Übungen), **Tonfolgen-Echo**, Metronom, Akkord-Bibliothek |
+| Üben      | Akkord-Trainer, Akkordwechsel (30 oder 60 s, zählt per Mikrofon), **Rhythmus-Trainer** (misst dein Strumming-Timing), **Tonleitern & Tonfolgen** (11 Übungen), **Tonfolgen-Echo**, Noten-Finder, Noten spielen (vom Notenblatt), **Aufnehmen & anhören**, Metronom, Akkord-Bibliothek |
 | Theorie   | Grundlagen & Tabs, Griffbrett, **Noten lesen**, Intervalle, Gehörbildung, Akkordaufbau, Tonarten & Stufen |
 | Stimmen   | Stimmgerät mit 11 Stimmungen (Standard, Halbton/Ganzton tiefer, Drop D/C#/C, Open G/D/E/C, DADGAD), chromatisch |
 | Einstellungen | Design Holz/Papier/automatisch, deutsche Notennamen (H/B), Linkshänder, Tagesziel, Mikrofon-Empfindlichkeit, Kammerton, Sicherung |
@@ -44,7 +44,7 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt und ohne Abhängigkeiten.
 - `js/music.js` – Musiktheorie, Stimmungen, Akkordnamen (auch deutsch: H, Fis, Es)
 - `js/sheet.js` – Chord-Sheet-Parser, Transponieren, Capo-Versionen, Vereinfachen
 - `js/strum.js` – Anschlagmuster, `js/tabs.js` – Tab-Stücke und Text-Tab-Import, `js/scales.js` – Tonleitern
-- `js/notation.js` – Notensystem als SVG, `js/path.js` – Lernpfad
+- `js/notation.js` – Notensystem als SVG, `js/path.js` – Lernpfad, `js/routine.js` – Tagestraining
 - `js/store.js` – Fortschritt in `localStorage`
 - `js/data-chords.js` – Griffbilder, `js/data-songs.js` – Lieder
 - `js/views/*` – die einzelnen Bildschirme, `js/app.js` – Navigation

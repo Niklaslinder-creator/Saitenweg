@@ -400,3 +400,31 @@ body.welcome-mode main { padding-top: calc(24px + var(--safe-t)); }
 
 .yt { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; margin-top: 12px; background: #000; }
 .yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+
+/* Rhythmus-Trainer */
+.rtl { position: relative; height: 30px; margin: 14px 4px 0; }
+.rtl::before { content: ""; position: absolute; left: 0; right: 0; top: 14px; height: 2px; background: var(--line); border-radius: 2px; }
+.rtl i { position: absolute; top: 6px; width: 2px; height: 18px; margin-left: -1px; background: var(--accent2); opacity: .8; border-radius: 2px; }
+.rtl i.rest { opacity: .2; height: 10px; top: 10px; }
+.rtl b { position: absolute; top: 8px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--good); box-shadow: 0 0 0 3px var(--good-soft); animation: pop .25s ease-out; }
+@keyframes pop { from { transform: scale(.3); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.rres { display: flex; gap: 3px; margin-bottom: 4px; }
+.rres span { flex: 1; height: 26px; border-radius: 6px; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--card2); color: var(--muted); }
+.rres span.good { background: var(--good-soft); color: var(--good); }
+.rres span.ok { background: var(--warn-soft); color: var(--warn); }
+.rres span.off { background: var(--bad-soft); color: var(--bad); opacity: .8; }
+.rres span.miss { background: transparent; border: 1.5px dashed var(--bad); color: var(--bad); }
+.rres span.rest { background: transparent; }
+.rleg { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 3px 0 8px; vertical-align: -1px; background: var(--card2); }
+.rleg.good { background: var(--good); } .rleg.ok { background: var(--warn); } .rleg.off { background: var(--bad); opacity: .6; } .rleg.miss { border: 1.5px dashed var(--bad); background: transparent; }
+
+.routine-card { display: block; margin-top: 14px; border-color: var(--good-soft); }
+.routine-card .ring, .routine-card .ring svg { width: 60px; height: 60px; }
+.routine-card .ring .lbl { font-size: 14px; }
+
+/* Aufnahme */
+.rec-btn { width: 92px; height: 92px; border-radius: 50%; border: 4px solid var(--line); background: var(--card2); display: grid; place-items: center; margin: 0 auto; cursor: pointer; }
+.rec-btn i { width: 44px; height: 44px; border-radius: 50%; background: #d9534a; transition: .2s; }
+.rec-btn.on { border-color: #d9534a; animation: recpulse 1.4s infinite; }
+.rec-btn.on i { width: 32px; height: 32px; border-radius: 8px; }
+@keyframes recpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(217,83,74,.35); } 50% { box-shadow: 0 0 0 12px rgba(217,83,74,0); } }

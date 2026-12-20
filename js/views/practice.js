@@ -3,22 +3,23 @@ window.Views = window.Views || {};
 Views.practice = function (el) {
   const { ICON } = UI;
   const nb = Store.s.noteGame.best;
+  const item = (href, ic, cls, title, sub, style = '') => `<a class="list-item" href="${href}"><div class="ic ${cls}" ${style ? `style="${style}"` : ''}>${ic}</div>
+      <div class="meta"><b>${title}</b><span>${sub}</span></div></a>`;
   el.innerHTML = `
-    <p class="muted small" style="margin-top:0">Kurze Übungen, bei denen die App über das Mikrofon zuhört.</p>
-    <a class="list-item" href="#/practice/chord-trainer"><div class="ic blue">${ICON.chord}</div>
-      <div class="meta"><b>Akkord-Trainer</b><span>Akkord wird angezeigt, du greifst ihn, die App erkennt ihn</span></div></a>
-    <a class="list-item" href="#/practice/changes"><div class="ic">${ICON.swap}</div>
-      <div class="meta"><b>Akkordwechsel – 1 Minute</b><span>Wie oft schaffst du den Wechsel in 60 Sekunden?</span></div></a>
-    <a class="list-item" href="#/practice/note-finder"><div class="ic green">${ICON.note}</div>
-      <div class="meta"><b>Noten-Finder</b><span>Finde Töne auf dem Griffbrett${nb ? ` · Rekord ${nb}` : ''}</span></div></a>
-    <a class="list-item" href="#/practice/note-reading"><div class="ic yellow">${ICON.book}</div>
-      <div class="meta"><b>Noten spielen</b><span>Note im Notensystem lesen und auf der Gitarre spielen</span></div></a>
-    <a class="list-item" href="#/scales"><div class="ic green">${ICON.swap}</div>
-      <div class="meta"><b>Tonleitern & Tonfolgen</b><span>Dur, Moll, Pentatonik, Blues und Fingerübungen</span></div></a>
-    <a class="list-item" href="#/practice/metronome"><div class="ic yellow">${ICON.metro}</div>
-      <div class="meta"><b>Metronom</b><span>Im Takt üben, mit Tap-Tempo</span></div></a>
-    <a class="list-item" href="#/practice/library"><div class="ic">${ICON.book}</div>
-      <div class="meta"><b>Akkord-Bibliothek</b><span>Alle Griffbilder zum Nachschlagen und Anhören</span></div></a>
+    ${Routine.html(true)}
+    <h2>Akkorde & Rhythmus</h2>
+    ${item('#/practice/chord-trainer', ICON.chord, 'blue', 'Akkord-Trainer', 'Akkord wird angezeigt, du greifst ihn, die App erkennt ihn')}
+    ${item('#/practice/changes', ICON.swap, '', 'Akkordwechsel', 'Wie viele Wechsel schaffst du in 30 oder 60 Sekunden?')}
+    ${item('#/practice/rhythm', ICON.metro, 'green', 'Rhythmus-Trainer', 'Anschlagmuster zum Klick, die App misst dein Timing')}
+    <h2>Melodie, Griffbrett & Noten</h2>
+    ${item('#/scales', ICON.key, 'green', 'Tonleitern & Tonfolgen', 'Dur, Moll, Pentatonik, Blues und Fingerübungen')}
+    ${item('#/practice/echo', ICON.ear, '', 'Tonfolgen-Echo', 'Die App spielt vor, du spielst nach' + (Store.s.echoBest ? ` · Rekord ${Store.s.echoBest} Töne` : ''))}
+    ${item('#/practice/note-finder', ICON.note, 'green', 'Noten-Finder', 'Finde Töne auf dem Griffbrett' + (nb ? ` · Rekord ${nb}` : ''))}
+    ${item('#/practice/note-reading', ICON.book, 'yellow', 'Noten spielen', 'Note im Notensystem lesen und auf der Gitarre spielen')}
+    <h2>Werkzeuge</h2>
+    ${item('#/practice/record', ICON.mic, '', 'Aufnehmen & anhören', 'Nimm dich auf und hör, wie es wirklich klingt', 'color:#d9534a;background:rgba(217,83,74,.14)')}
+    ${item('#/practice/metronome', ICON.metro, 'yellow', 'Metronom', 'Im Takt üben, mit Tap-Tempo')}
+    ${item('#/practice/library', ICON.book, '', 'Akkord-Bibliothek', 'Alle Griffbilder zum Nachschlagen und Anhören')}
   `;
 };
 

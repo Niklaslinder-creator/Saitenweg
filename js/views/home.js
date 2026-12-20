@@ -29,6 +29,8 @@ Views.home = function (el) {
       <div class="bar" style="margin-top:6px"><i style="width:${100 * lv.rest / lv.need}%"></i></div>
     </div>
 
+    ${Routine.html(true)}
+
     <div class="row" style="margin:22px 0 10px"><h2 class="grow" style="margin:0">Dein Weg${Path.current() >= 0 ? `<span class="small muted" style="font-family:inherit;font-weight:600;margin-left:8px">${UI.esc(Path.chapterOf(Path.current()))}</span>` : ''}</h2><a class="small" style="color:var(--accent2);font-weight:700" href="#/path">Alle ${PATH.length} Schritte</a></div>
     ${pathPreview()}
 

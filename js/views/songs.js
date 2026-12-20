@@ -140,6 +140,7 @@ Views.song = function (el, [id], ctx) {
         <div id="patView">${Strum.html(pat)}</div>
         <div class="row" style="margin-top:10px"><span class="small muted grow" id="patDesc">${esc(pat.desc)}</span>
           <button class="btn small" id="patPlay">${ICON.play} Anhören</button></div>
+        ${bpb === 4 || bpb === 3 ? `<a class="btn small ghost block" id="patTrain" style="margin-top:10px" href="#/practice/rhythm?p=${pat.id}&bpm=${Math.round((s.bpm || 90) * prefs.tempo / 100)}">${ICON.metro} Muster mit Mikrofon üben</a>` : ''}
       </div>
 
       <h2>Mitspielen</h2>
@@ -201,6 +202,7 @@ Views.song = function (el, [id], ctx) {
     const bpm = Math.round((s.bpm || 90) * prefs.tempo / 100);
     const tv = el.querySelector('#tv');
     if (tv) tv.textContent = `${prefs.tempo} % · ${bpm} BPM`;
+    const pt = el.querySelector('#patTrain'); if (pt) pt.href = `#/practice/rhythm?p=${Strum.get(prefs.pattern, bpb).id}&bpm=${bpm}`;
   }
   function setV(v) { prefs.v = v; saveSongPrefs(s, prefs); stopPlayer(); const y = window.scrollY; render(); window.scrollTo(0, y); }
   function stopPlayer() {
@@ -229,6 +231,7 @@ Views.song = function (el, [id], ctx) {
       el.querySelectorAll('#pats .chip').forEach(x => x.classList.toggle('on', x === c));
       el.querySelector('#patView').innerHTML = Strum.html(p);
       el.querySelector('#patDesc').textContent = p.desc;
+      const pt = el.querySelector('#patTrain'); if (pt) pt.href = `#/practice/rhythm?p=${p.id}&bpm=${Math.round((s.bpm || 90) * prefs.tempo / 100)}`;
       if (player) { stopPlayer(); playPattern(); }
     });
     el.querySelector('#patPlay').onclick = () => { if (player) stopPlayer(); else playPattern(); };
