@@ -428,3 +428,6 @@ body.welcome-mode main { padding-top: calc(24px + var(--safe-t)); }
 .rec-btn.on { border-color: #d9534a; animation: recpulse 1.4s infinite; }
 .rec-btn.on i { width: 32px; height: 32px; border-radius: 8px; }
 @keyframes recpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(217,83,74,.35); } 50% { box-shadow: 0 0 0 12px rgba(217,83,74,0); } }
+
+.fretboard.wide svg { width: 760px; max-width: none; }
+.fretboard.wide { -webkit-overflow-scrolling: touch; padding-bottom: 4px; }

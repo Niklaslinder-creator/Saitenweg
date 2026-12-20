@@ -11,13 +11,16 @@ window.AudioEngine = (function () {
       const AC = window.AudioContext || window.webkitAudioContext;
       ctx = new AC({ latencyHint: 'interactive' });
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
     return ctx;
   }
+  // iOS unterbricht den Ton z. B. nach dem Sperren des Bildschirms: bei der nächsten Berührung fortsetzen
+  ['pointerdown', 'touchend', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }, { passive: true }));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 
   async function startMic() {
     ensure();
-    if (micStream) return true;
+    if (micActive()) return true;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('Dein Browser erlaubt hier keinen Mikrofonzugriff. Öffne die App über https:// oder localhost.');
     }
@@ -40,7 +43,11 @@ window.AudioEngine = (function () {
     if (micStream) micStream.getTracks().forEach(t => t.stop());
     micStream = null; micSource = null; pitchAn = null; chromaAn = null;
   }
-  function micActive() { return !!micStream; }
+  // Mikrofon gilt nur als aktiv, solange die Spur wirklich läuft (iOS beendet sie z. B. im Hintergrund)
+  function micActive() {
+    if (micStream && !micStream.getAudioTracks().some(t => t.readyState === 'live')) stopMic();
+    return !!micStream;
+  }
 
   function gate() {
     // Empfindlichkeit 0..1 -> RMS-Schwelle

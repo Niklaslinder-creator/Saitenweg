@@ -16,7 +16,9 @@ Views.practice = function (el) {
     ${item('#/practice/echo', ICON.ear, '', 'Tonfolgen-Echo', 'Die App spielt vor, du spielst nach' + (Store.s.echoBest ? ` · Rekord ${Store.s.echoBest} Töne` : ''))}
     ${item('#/practice/note-finder', ICON.note, 'green', 'Noten-Finder', 'Finde Töne auf dem Griffbrett' + (nb ? ` · Rekord ${nb}` : ''))}
     ${item('#/practice/note-reading', ICON.book, 'yellow', 'Noten spielen', 'Note im Notensystem lesen und auf der Gitarre spielen')}
+    ${item('#/practice/fretmap', ICON.key, 'blue', 'Griffbrett-Karte', 'Tonleitern und Akkordtöne auf dem ganzen Hals')}
     <h2>Werkzeuge</h2>
+    ${item('#/practice/detect', ICON.ear, 'green', 'Was spiele ich?', 'Die App erkennt Akkorde und Töne live')}
     ${item('#/practice/record', ICON.mic, '', 'Aufnehmen & anhören', 'Nimm dich auf und hör, wie es wirklich klingt', 'color:#d9534a;background:rgba(217,83,74,.14)')}
     ${item('#/practice/metronome', ICON.metro, 'yellow', 'Metronom', 'Im Takt üben, mit Tap-Tempo')}
     ${item('#/practice/library', ICON.book, '', 'Akkord-Bibliothek', 'Alle Griffbilder zum Nachschlagen und Anhören')}

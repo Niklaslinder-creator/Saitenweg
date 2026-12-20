@@ -133,7 +133,8 @@ Views.welcome = function (el) {
       </div>`,
     () => `<div class="center" style="padding-top:30px"><div class="mic-big">${ICON.mic}</div>
         <h2 style="font-size:24px">Alles bereit!</h2>
-        <p class="muted">Als Erstes stimmen wir deine Gitarre. Dafür fragt der Browser gleich nach dem Mikrofon. Der Ton wird nur auf deinem Gerät ausgewertet, nichts wird aufgenommen oder verschickt.</p></div>
+        <p class="muted">Als Erstes stimmen wir deine Gitarre. Dafür fragt der Browser gleich nach dem Mikrofon. Der Ton wird nur auf deinem Gerät ausgewertet, nichts wird verschickt.</p>
+        <p class="small muted">Tipp fürs iPhone: Schalte den Stummschalter aus, sonst bleiben Klick und Gitarrenklang stumm.</p></div>
       <button class="btn primary block" data-go="#/tuner">Gitarre stimmen</button><div class="spacer"></div>
       <button class="btn ghost block" data-go="#/">Erst mal umsehen</button>`,
   ];

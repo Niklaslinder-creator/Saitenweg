@@ -12,6 +12,9 @@ Die App liegt auf GitHub Pages: **https://niklaslinder-creator.github.io/Saitenw
 1. Link in **Safari** öffnen.
 2. Teilen-Symbol → **„Zum Home-Bildschirm“**. Danach startet sie wie eine normale App, auch offline.
 3. Beim ersten Üben nach dem Mikrofon fragen lassen → „Erlauben“.
+4. Stummschalter am iPhone aus, sonst hörst du Klick und Gitarrenklang nicht.
+
+Neue Versionen lädt die App automatisch, wenn du sie mit Internet öffnest (eventuell einmal schließen und neu öffnen).
 
 Fortschritt und eigene Lieder liegen pro Gerät (iPhone und Mac getrennt). Übertragen geht über
 Einstellungen → „Sicherung exportieren“ / „importieren“.
@@ -31,7 +34,7 @@ Oder einfach den GitHub-Pages-Link oben im Browser öffnen.
 | Start     | **Tagestraining** (täglicher Plan, ca. 15 Min), Tagesziel, Streak, Level, Wochenübersicht, Lernpfad mit 44 Schritten in 3 Kapiteln |
 | Lieder    | 9 gemeinfreie Lieder; **Chord-Sheets einfügen** (z. B. von Ultimate Guitar kopiert) → Mitspiel-Lied; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; 14 Anschlagmuster zum Anhören; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; YouTube-Referenzvideo pro Lied |
 | Fingerpicking | Tab-Player mit Griffbrett-Anzeige (welche Saite, welcher Bund), Modi Mitspielen / Warten auf mich / Anhören; 7 Übungen und Stücke; Text-Tabs einfügen |
-| Üben      | Akkord-Trainer, Akkordwechsel (30 oder 60 s, zählt per Mikrofon), **Rhythmus-Trainer** (misst dein Strumming-Timing), **Tonleitern & Tonfolgen** (11 Übungen), **Tonfolgen-Echo**, Noten-Finder, Noten spielen (vom Notenblatt), **Aufnehmen & anhören**, Metronom, Akkord-Bibliothek |
+| Üben      | Akkord-Trainer, Akkordwechsel (30 oder 60 s, zählt per Mikrofon), **Rhythmus-Trainer** (misst dein Strumming-Timing), **Tonleitern & Tonfolgen** (11 Übungen), **Tonfolgen-Echo**, Noten-Finder, Noten spielen (vom Notenblatt), **Griffbrett-Karte**, **Was spiele ich?** (Akkord-Erkennung live), **Aufnehmen & anhören**, Metronom, Akkord-Bibliothek |
 | Theorie   | Grundlagen & Tabs, Griffbrett, **Noten lesen**, Intervalle, Gehörbildung, Akkordaufbau, Tonarten & Stufen |
 | Stimmen   | Stimmgerät mit 11 Stimmungen (Standard, Halbton/Ganzton tiefer, Drop D/C#/C, Open G/D/E/C, DADGAD), chromatisch |
 | Einstellungen | Design Holz/Papier/automatisch, deutsche Notennamen (H/B), Linkshänder, Tagesziel, Mikrofon-Empfindlichkeit, Kammerton, Sicherung |
