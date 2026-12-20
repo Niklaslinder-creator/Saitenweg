@@ -157,7 +157,16 @@ window.Sheet = (function () {
 
   /* Bisheriges Lied-Format (Takte pro Zeile) → Chord-Sheet-Format */
   function fromBars(song) {
-    const lines = song.lines.map(ln => {
+    // Zeilen mit "sec" beginnen einen neuen Abschnitt (z. B. Refrain)
+    const secs = [];
+    song.lines.forEach(ln => {
+      if (ln.sec !== undefined || !secs.length) secs.push({ name: ln.sec || '', lines: [] });
+      secs[secs.length - 1].lines.push(barLine(song, ln));
+    });
+    return secs;
+  }
+  function barLine(song, ln) {
+    {
       const bars = [];
       ln.c.split(/\s+/).forEach(tok => {
         const parts = tok.split('|');
@@ -165,6 +174,16 @@ window.Sheet = (function () {
       });
       const merged = [];
       bars.forEach(b => { const last = merged[merged.length - 1]; if (last && last.c === b.c) last.beats += b.beats; else merged.push(Object.assign({}, b)); });
+      // Optional: Positionen im Text mit [Akkord]-Markern (Reihenfolge wie die zusammengefassten Takte)
+      if (ln.l.includes('[')) {
+        const pos = [];
+        let lyric = '', last = 0, mm;
+        const re = /\[([^\]]+)\]/g;
+        while ((mm = re.exec(ln.l))) { lyric += ln.l.slice(last, mm.index); pos.push(lyric.length); last = mm.index + mm[0].length; }
+        lyric += ln.l.slice(last);
+        if (pos.length === merged.length) return { lyric, chords: merged.map((b, k) => ({ c: b.c, pos: pos[k], beats: b.beats })) };
+        ln = Object.assign({}, ln, { l: lyric });
+      }
       const total = merged.reduce((a, b) => a + b.beats, 0);
       const L = Math.max(ln.l.length, merged.length * 6);
       let acc = 0;
@@ -173,12 +192,11 @@ window.Sheet = (function () {
       chords.forEach(ch => { if (ch.pos > 0 && ch.pos < ln.l.length) { const sp = ln.l.lastIndexOf(' ', ch.pos); if (sp >= 0 && ch.pos - sp < 6) ch.pos = sp + 1; } });
       for (let k = 1; k < chords.length; k++) if (chords[k].pos <= chords[k - 1].pos) chords[k].pos = chords[k - 1].pos + 1;
       return { lyric: ln.l, chords };
-    });
-    return { name: '', lines };
+    }
   }
   function sectionsOf(song) {
     if (song.sections) return song.sections;
-    if (!song._sections) song._sections = [fromBars(song)];
+    if (!song._sections) song._sections = fromBars(song);
     return song._sections;
   }
 

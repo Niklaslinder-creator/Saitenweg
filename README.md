@@ -32,7 +32,7 @@ Oder einfach den GitHub-Pages-Link oben im Browser öffnen.
 | Bereich   | Funktionen |
 |-----------|-----------|
 | Start     | **Tagestraining** (täglicher Plan, ca. 15 Min), Tagesziel, Streak, Level, Wochenübersicht, Lernpfad mit 44 Schritten in 3 Kapiteln |
-| Lieder    | 9 gemeinfreie Lieder; **Chord-Sheets einfügen** (z. B. von Ultimate Guitar kopiert) → Mitspiel-Lied; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; 14 Anschlagmuster zum Anhören; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; YouTube-Referenzvideo pro Lied |
+| Lieder    | 13 gemeinfreie Lieder (neu: Danny Boy, Shenandoah, The Water Is Wide, Greensleeves); **Chord-Sheets einfügen** (z. B. von Ultimate Guitar kopiert) → Mitspiel-Lied; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; 14 Anschlagmuster zum Anhören; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; YouTube-Referenzvideo pro Lied |
 | Fingerpicking | Tab-Player mit Griffbrett-Anzeige (welche Saite, welcher Bund), Modi Mitspielen / Warten auf mich / Anhören; 7 Übungen und Stücke; Text-Tabs einfügen |
 | Üben      | Akkord-Trainer, Akkordwechsel (30 oder 60 s, zählt per Mikrofon), **Rhythmus-Trainer** (misst dein Strumming-Timing), **Tonleitern & Tonfolgen** (11 Übungen), **Tonfolgen-Echo**, Noten-Finder, Noten spielen (vom Notenblatt), **Griffbrett-Karte**, **Was spiele ich?** (Akkord-Erkennung live), **Aufnehmen & anhören**, Metronom, Akkord-Bibliothek |
 | Theorie   | Grundlagen & Tabs, Griffbrett, **Noten lesen**, Intervalle, Gehörbildung, Akkordaufbau, Tonarten & Stufen |

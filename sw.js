@@ -1,5 +1,5 @@
 /* Offline-Cache: die App funktioniert nach dem ersten Öffnen auch ohne Internet. */
-const CACHE = 'saitenweg-v4';
+const CACHE = 'saitenweg-v5';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/scales.js', 'js/notation.js',
