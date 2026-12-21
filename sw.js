@@ -1,7 +1,7 @@
 /* Offline-Cache: die App funktioniert nach dem ersten Öffnen auch ohne Internet.
    Die Texterkennung (vendor/tesseract, ca. 5 MB) wird nicht vorab geladen, sondern beim ersten Gebrauch
    (dann landet sie über den fetch-Handler ebenfalls im Cache). */
-const CACHE = 'saitenweg-v6';
+const CACHE = 'saitenweg-v7';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/data-rhythms.js', 'js/ocr.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/scales.js', 'js/notation.js',
