@@ -44,6 +44,18 @@ window.PATH = [
   { id: 't-elise', type: 'tab', tab: 'elise', title: 'Für Elise (Thema)', sub: 'Schnelle Wechsel zwischen den Saiten' },
   { id: 'sc-spider', type: 'scale', tab: 'sc-spider', title: 'Spinne 1-3-2-4', sub: 'Unabhängige Finger' },
   { id: 't-romanze', type: 'tab', tab: 'romanze', title: 'Romanze (Anfang)', sub: 'Klassiker im Triolen-Picking' },
+  { id: 'q-rhythm', chapter: 'Musik verstehen', type: 'quiz', topic: 'rhythm', title: 'Takt & Rhythmus', sub: 'Zählen, Taktarten, Anschlagmuster hören' },
+  { id: 'q-major', type: 'quiz', topic: 'major', title: 'Dur-Tonleiter', sub: 'Der Bauplan hinter fast allem' },
+  { id: 'sc-g', type: 'scale', tab: 'sc-g-dur', title: 'G-Dur-Tonleiter', sub: 'Den Bauplan über zwei Oktaven spielen' },
+  { id: 'q-progs', type: 'quiz', topic: 'progs', title: 'Akkordfolgen', sub: 'Warum so viele Lieder gleich klingen' },
+  { id: 'q-colors', type: 'quiz', topic: 'colors', title: 'Akkordfarben', sub: '7, maj7, sus und add9' },
+  { id: 'c-colors', type: 'chords', chords: ['Cadd9', 'Dsus4', 'Am7'], title: 'Neue Farben: Cadd9, Dsus4 und Am7', sub: 'Jeden Akkord 3× sauber spielen' },
+  { id: 'q-capo', type: 'quiz', topic: 'capo', title: 'Capo & Transponieren', sub: 'Leichte Griffe für jede Tonart' },
+  { id: 'q-movable', type: 'quiz', topic: 'movable', title: 'Barré & Powerchords verschieben', sub: 'Eine Form, zwölf Akkorde' },
+  { id: 'q-penta', type: 'quiz', topic: 'penta', title: 'Pentatonik & Blues-Skala', sub: 'Fünf Töne für Soli' },
+  { id: 'q-blues', type: 'quiz', topic: 'blues', title: '12-Takt-Blues', sub: 'Das Schema hinter Blues und Rock ’n’ Roll' },
+  { id: 'c-blues', type: 'chords', chords: ['A7', 'D7', 'E7'], title: 'Blues-Akkorde: A7, D7 und E7', sub: 'Jeden Akkord 3× sauber spielen' },
+  { id: 'q-earprog', type: 'quiz', topic: 'earprog', title: 'Akkordfolgen hören', sub: 'Lieder nach Gehör verstehen' },
 ];
 
 window.Path = {
