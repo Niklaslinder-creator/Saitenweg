@@ -401,7 +401,8 @@ Views.song = function (el, [id], ctx) {
       <div class="row small" style="margin-top:8px;justify-content:flex-end"><a href="javascript:void 0" class="muted" id="ytEdit" style="text-decoration:underline">Link ändern</a></div>`;
     if (!edit) return `<div class="row"><span class="ic" style="width:40px;height:40px">${ICON.play}</span>
         <div class="grow"><b>Referenz-Video</b><div class="small muted">Original von YouTube hier anhören</div></div>
-        <button class="btn small ghost" id="ytEdit">Link einfügen</button></div>`;
+        <button class="btn small ghost" id="ytEdit">Link einfügen</button></div>
+      ${s.artist === 'Übung' ? '' : `<div class="row small" style="margin-top:8px;justify-content:flex-end"><a href="https://www.youtube.com/results?search_query=${encodeURIComponent([s.title, s.artist].filter(Boolean).join(' '))}" target="_blank" rel="noopener" class="muted" style="text-decoration:underline">Auf YouTube suchen</a></div>`}`;
     return `<div class="row"><span class="ic" style="width:40px;height:40px">${ICON.play}</span>
         <div class="grow"><b>Referenz-Video</b><div class="small muted">Link aus der YouTube-App kopieren (Teilen → Link kopieren)</div></div></div>
       <div class="row" style="margin-top:10px;gap:8px"><input class="inp grow" id="ytIn" placeholder="https://youtu.be/…" value="${esc(ytLink())}" style="margin:0">
