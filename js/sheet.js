@@ -80,7 +80,13 @@ window.Sheet = (function () {
     const normalize0 = normalize;
     // eslint-disable-next-line no-shadow
     const normalizeG = t => normalize0(t, german);
-    const rows = text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
+    const rows = [];
+    // "Capo: 2 · Tuning: E A D G B E · Key: Am" → einzelne Angaben
+    const META = /^(?:capo|kapo|kapodaster|tuning|stimmung|key|tonart|difficulty|schwierigkeit|tempo|bpm|time|takt)\b/i;
+    text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n').forEach(l => {
+      const parts = META.test(l.trim()) ? l.split(/\s+[·•|–—-]\s+|\s{3,}/) : [l];
+      if (parts.length > 1 && parts.every(x => META.test(x.trim()))) rows.push(...parts.map(x => x.trim())); else rows.push(l);
+    });
     const song = { capo: 0, tuning: null, sections: [], bad: [], german, strum: null };
     const chordLineInfo = line => chordLineInfo0(line, isChord);
     const chordsWithPos = line => chordsWithPos0(line, normalizeG);
@@ -93,15 +99,17 @@ window.Sheet = (function () {
       if (!t) continue;
       // Metadaten
       let m;
-      if ((m = /^(?:capo|kapo|kapodaster)\s*[:\-]?\s*(\d{1,2})/i.exec(t)) || (m = /^(?:capo|kapo)\s*(?:on|im|auf)?\s*(\d{1,2})/i.exec(t))) { song.capo = +m[1]; continue; }
-      if (/^(?:capo|kapo)\b.*\b(no|kein|none)\b/i.test(t)) continue;
+      if (/^(?:capo|kapo)\w*\b.*\b(no|kein|ohne|none)\b/i.test(t)) continue;
+      // "Capo: 4th fret", "Capo 2", "Kapodaster im 3. Bund", "Capo: Ist fret" (1 als I gelesen)
+      if ((m = /^(?:capo|kapo(?:daster)?)\s*[:\-]?\s*(?:on|im|auf|at|in|am)?\s*(?:the\s+)?(\d{1,2}|[Il|](?=st\b))/i.exec(t))) { song.capo = /\d/.test(m[1]) ? +m[1] : 1; continue; }
       if ((m = /^(?:tuning|stimmung)\s*[:\-]?\s+(.+)$/i.exec(t)) || (m = /^(?:tuning|stimmung)\s*[:\-]\s*(.+)$/i.exec(t))) { song.tuning = guessTuning(m[1]); continue; }
       if (/^(?:key|tonart|difficulty|schwierigkeit|author|autor|level)\s*[:\-]/i.test(t)) continue;
       if ((m = /^(?:time(?: signature)?|takt(?:art)?|\{time)\s*[:\-]?\s*([2346])\s*\/\s*(4|8)\}?$/i.exec(t))) { song.bpb = m[2] === '8' ? (+m[1] === 6 ? 2 : +m[1] === 3 ? 3 : 4) : +m[1]; continue; }
-      if ((m = /^(\d{2,3})\s*bpm$/i.exec(t))) { song.bpm = +m[1]; continue; }
+      if ((m = /^(?:[A-Za-zÄÖÜäöü]+\s+)?(\d{2,3})\s*bpm$/i.exec(t))) { song.bpm = +m[1]; continue; }
       // Anschlagmuster: "Strumming: D DU UDU", "Anschlag: ↓ ↓↑ ↑↓↑", "Strum pattern - DDUUDU"
       if ((m = /^(?:strumming(?:\s*pattern)?|strum(?:\s*pattern)?|pattern|rhythm|rhythmus|anschlag(?:smuster)?|schlagmuster|schlagrhythmus)\s*(?:\(([^)]*)\))?\s*[:\-]\s*(.+)$/i.exec(t))) {
-        const name = sec && sec.name ? sec.name : (m[1] || '');
+        const lbl = (m[1] || '').trim();
+        const name = /^(all|alle|main|whole song|ganzes lied)$/i.test(lbl) ? '' : lbl || (sec && sec.name ? sec.name : '');
         song.strum = song.strum || { main: null, parts: {} };
         if (name) song.strum.parts[name] = m[2].trim(); else song.strum.main = m[2].trim();
         continue;
@@ -173,6 +181,11 @@ window.Sheet = (function () {
   }
   function guessTuning(s) {
     const t = s.toLowerCase().replace(/\s+/g, ' ').trim();
+    // auch zusammengeschrieben (Texterkennung): "DADGBE", "Eb Ab Db Gb Bb Eb"
+    const c = t.replace(/♭/g, 'b').replace(/[^a-z#]/g, '').replace(/h/g, 'b');
+    const compact = { 'ebabdbgbbbeb': 'half-down', 'd#g#c#f#a#d#': 'half-down', dadgbe: 'drop-d', dgcfad: 'whole-down', cgcfad: 'drop-c', 'c#g#c#f#a#d#': 'drop-cs',
+      dgdgbd: 'open-g', 'dadf#ad': 'open-d', 'ebeg#be': 'open-e', cgcgce: 'open-c', dadgad: 'dadgad' };
+    if (compact[c]) return compact[c];
     if (/half|halbton|eb ab|e♭|d# g#/.test(t)) return 'half-down';
     if (/drop ?d|d a d g b e|d a d g h e/.test(t)) return 'drop-d';
     if (/whole|ganzton|d g c f a d/.test(t)) return 'whole-down';

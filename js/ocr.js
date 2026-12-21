@@ -3,7 +3,8 @@
    Die ca. 5 MB werden erst geladen, wenn man zum ersten Mal ein Bild einfügt, und dann offline gespeichert.
 
    Ablauf pro Bild: Graustufen → Tab-Notenzeilen im Bild suchen (6 gleich weit entfernte Linien) →
-   Text mit Wort-Positionen erkennen → Zeilen bilden → Akkordzeilen über den passenden Buchstaben
+   Text mit Wort-Positionen erkennen → Strumming-Pfeile und Griffbilder im Bild suchen → übersehene
+   Akkorde nachlesen → Spalten ordnen, Zeilen bilden → Akkordzeilen über den passenden Buchstaben
    der Textzeile ausrichten → Tabs als Text-Tab nachbauen. Mehrere Screenshots werden an der
    Überlappung zusammengesetzt. */
 window.OCR = (function () {
@@ -46,6 +47,7 @@ window.OCR = (function () {
       const c = document.createElement('canvas');
       const W = c.width = Math.round(w0 * sc), H = c.height = Math.round(h0 * sc);
       const g = c.getContext('2d', { willReadFrequently: true });
+      g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
       g.drawImage(img, 0, 0, W, H);
       const d = g.getImageData(0, 0, W, H), px = d.data;
       const lum = new Uint8Array(W * H), hist = new Uint32Array(256);
@@ -56,13 +58,18 @@ window.OCR = (function () {
       let bg = 0;
       for (let v = 1; v < 256; v++) if (hist[v] > hist[bg]) bg = v;
       const dark = bg < 110;
+      // Hintergrundfarbe; alles, was sich davon abhebt, wird dunkle Schrift auf Weiß
+      // (so werden auch farbige Akkorde im Dark Mode gut lesbar)
+      let br = 0, bgg = 0, bb = 0, bn = 0;
+      for (let i = 0, k = 0; k < lum.length; i += 16, k += 4) if (Math.abs(lum[k] - bg) <= 2) { br += px[i]; bgg += px[i + 1]; bb += px[i + 2]; bn++; }
+      br /= bn || 1; bgg /= bn || 1; bb /= bn || 1;
       for (let i = 0, k = 0; k < lum.length; i += 4, k++) {
-        const y = dark ? 255 - lum[k] : lum[k];
+        const dist = Math.max(Math.abs(px[i] - br), Math.abs(px[i + 1] - bgg), Math.abs(px[i + 2] - bb));
+        const y = 255 - Math.min(255, Math.round(dist * 1.1));
         lum[k] = y; px[i] = px[i + 1] = px[i + 2] = y; px[i + 3] = 255;
       }
       g.putImageData(d, 0, 0);
-      const bgL = dark ? 255 - bg : bg;
-      return { canvas: c, W, H, lum, thr: Math.max(90, bgL - 80), phone: h0 / w0 > 1.7, dark };
+      return { canvas: c, W, H, lum, thr: 175, dark };
     } finally { URL.revokeObjectURL(url); }
   }
 
@@ -239,7 +246,222 @@ window.OCR = (function () {
       cells.filter(c => c.s === s).forEach(c => { for (let k = 0; k < c.t.length; k++) if (c.col + k <= L) arr[c.col + k] = c.t[k]; });
       return n + arr.join('');
     });
-    return { lines, notes: cells.length, y: st.top };
+    return { lines, notes: cells.length, y: st.top, x: st.x0 };
+  }
+
+  /* ---------- Grafiken: Strumming-Pfeile und Griffbilder ----------
+     Chord-Seiten zeigen das Anschlagmuster meist als Pfeile (↓ ↑) über Zählzeiten (1 & 2 & …) und die
+     Akkorde als Griffbilder. Beides wird hier direkt im Bild gesucht: Pfeile werden in das Muster
+     übersetzt, Griffbilder und ihre Beschriftung aus dem Text entfernt. */
+  function components(pg) {
+    if (pg.comps) return pg.comps;
+    const { W, H, lum, thr } = pg;
+    const lab = new Int32Array(W * H), comps = [], st = [];
+    for (let i = 0; i < W * H; i++) {
+      if (lab[i] || lum[i] >= thr) continue;
+      const id = comps.length + 1;
+      let x0 = W, x1 = 0, y0 = H, y1 = 0, n = 0;
+      lab[i] = id; st.push(i);
+      while (st.length) {
+        const p = st.pop(), y = (p / W) | 0, x = p - y * W;
+        n++;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++) {
+          for (let xx = Math.max(0, x - 1); xx <= Math.min(W - 1, x + 1); xx++) {
+            const q = yy * W + xx;
+            if (!lab[q] && lum[q] < thr) { lab[q] = id; st.push(q); }
+          }
+        }
+      }
+      comps.push({ id, x0, x1, y0, y1, n, w: x1 - x0 + 1, h: y1 - y0 + 1 });
+    }
+    pg.lab = lab; pg.comps = comps;
+    return comps;
+  }
+
+  // Pfeil? Schmaler, gerader Schaft und an einem Ende eine symmetrische, spitz zulaufende Spitze.
+  function arrowShape(pg, c) {
+    if (c.h < 11 || c.h > pg.W * 0.12 || c.w < 3 || c.h < c.w * 0.9) return null;
+    const fill = c.n / (c.w * c.h);
+    if (fill < 0.08 || fill > 0.7) return null;
+    const { W, lab } = pg, wid = [], cen = [];
+    for (let y = c.y0; y <= c.y1; y++) {
+      let a = -1, b = -1;
+      for (let x = c.x0; x <= c.x1; x++) if (lab[y * W + x] === c.id) { if (a < 0) a = x; b = x; }
+      wid.push(b - a + 1); cen.push((a + b) / 2);
+    }
+    const h = c.h, maxW = Math.max(...wid), s = median(wid);
+    if (s > maxW * 0.5) return null;
+    const head = wid.map(v => v >= Math.max(maxW * 0.6, s * 1.8));
+    const a = head.indexOf(true), b = head.lastIndexOf(true);
+    if (a < 0) return null;
+    for (let k = a; k <= b; k++) if (wid[k] < maxW * 0.4) return null;
+    if (b - a + 1 > h * 0.5) return null;
+    let dir, shaft, apex;
+    if (a >= h * 0.35 && h - 1 - b <= h * 0.3) { dir = 'D'; shaft = wid.slice(0, a); apex = wid.slice(b + 1); }
+    else if (b <= h * 0.65 && a <= h * 0.3) { dir = 'U'; shaft = wid.slice(b + 1); apex = wid.slice(0, a); }
+    else return null;
+    if ((dir === 'D' ? wid[h - 1] : wid[0]) > maxW * 0.55) return null;
+    // Spitze als Dreieck: von der breitesten Stelle zum Ende hin gleichmäßig schmaler (nicht wie bei „t“ oder „y“ ein Sprung)
+    const m = dir === 'D' ? wid.lastIndexOf(maxW) : wid.indexOf(maxW);
+    const taper = dir === 'D' ? wid.slice(m) : wid.slice(0, m + 1).reverse();
+    if (taper.length < Math.max(3, h * 0.12)) return null;
+    for (let k = 1; k < taper.length; k++) if (taper[k - 1] - taper[k] > maxW * 0.45 || taper[k] - taper[k - 1] > 1) return null;
+    // Schaft: schmal und überall gleich breit
+    const sw = shaft.slice().sort((p, q) => p - q), lo = sw[Math.floor(sw.length * 0.1)], hi = sw[Math.ceil(sw.length * 0.9) - 1];
+    if (shaft.length < h * 0.35 || hi > maxW * 0.4 || hi - lo > Math.max(2, maxW * 0.15)) return null;
+    // die Spitze wird zum Ende hin schmaler (ein Kreuz wie † hat dort einen gleich breiten Strich)
+    if (apex.length >= 4 && Math.max(...apex) - Math.min(...apex) <= 1) return null;
+    const sc = dir === 'D' ? cen.slice(0, a) : cen.slice(b + 1), scx = median(sc);
+    if (sc.filter(v => Math.abs(v - scx) > Math.max(1.5, s)).length > sc.length * 0.15) return null;
+    const hc = cen.slice(a, b + 1).reduce((t, v) => t + v, 0) / (b - a + 1);
+    if (Math.abs(hc - scx) > Math.max(1.5, maxW * 0.15)) return null;
+    return { dir, x: scx, y0: c.y0, y1: c.y1, h, id: c.id };
+  }
+
+  // Gleich große Pfeile nebeneinander bilden ein Anschlagmuster
+  function arrowBands(pg) {
+    // sicher erkannte Wörter enthalten keine Pfeile
+    const sure = (pg.words || []).filter(w => w.c >= 85 && /^[A-Za-zÄÖÜäöüß']{3,}[.,!?]?$/.test(w.t));
+    const inWord = a => sure.some(w => a.x > w.x0 && a.x < w.x1 && (a.y0 + a.y1) / 2 > w.y0 && (a.y0 + a.y1) / 2 < w.y1);
+    const arrows = components(pg).map(c => arrowShape(pg, c)).filter(Boolean)
+      .filter(a => !inWord(a) && !pg.staffs.some(st => a.y1 > st.top - 4 && a.y0 < st.bottom + 4))
+      .sort((p, q) => p.y0 - q.y0);
+    const rows = [];
+    arrows.forEach(a => {
+      const cy = (a.y0 + a.y1) / 2;
+      const r = rows.find(r => Math.abs(r.cy - cy) < r.h * 0.35 && a.h > r.h * 0.7 && a.h < r.h * 1.4);
+      if (r) r.items.push(a); else rows.push({ cy, h: a.h, items: [a] });
+    });
+    const bands = [];
+    rows.forEach(r => {
+      r.items.sort((p, q) => p.x - q.x);
+      const gaps = r.items.slice(1).map((a, k) => a.x - r.items[k].x);
+      const g = median(gaps.filter(v => v > r.h * 0.3)) || r.h;
+      let cur = [r.items[0]];
+      const flush = () => { if (cur.length >= 2) bands.push({ items: cur, h: median(cur.map(a => a.h)), y0: Math.min(...cur.map(a => a.y0)), y1: Math.max(...cur.map(a => a.y1)), x0: cur[0].x, x1: cur[cur.length - 1].x }); };
+      r.items.slice(1).forEach((a, k) => { if (gaps[k] > Math.max(g * 4.5, r.h * 6)) { flush(); cur = []; } cur.push(a); });
+      flush();
+    });
+    return bands;
+  }
+
+  // Bildausschnitt einzeln lesen (Koordinaten zurück ins Gesamtbild umgerechnet)
+  async function ocrCrop(pg, w, box, { psm = '7', wl = '', mask = [] } = {}) {
+    const x0 = Math.max(0, Math.floor(box.x0)), y0 = Math.max(0, Math.floor(box.y0));
+    const x1 = Math.min(pg.W - 1, Math.ceil(box.x1)), y1 = Math.min(pg.H - 1, Math.ceil(box.y1));
+    if (x1 - x0 < 4 || y1 - y0 < 4) return [];
+    const sc = y1 - y0 < 40 ? 2 : 1;
+    const c = document.createElement('canvas');
+    c.width = (x1 - x0 + 1) * sc; c.height = (y1 - y0 + 1) * sc;
+    const g = c.getContext('2d');
+    g.drawImage(pg.canvas, x0, y0, x1 - x0 + 1, y1 - y0 + 1, 0, 0, c.width, c.height);
+    g.fillStyle = '#fff';
+    mask.forEach(m => g.fillRect((m.x0 - x0 - 1) * sc, (m.y0 - y0 - 1) * sc, (m.x1 - m.x0 + 3) * sc, (m.y1 - m.y0 + 3) * sc));
+    await w.setParameters({ tessedit_pageseg_mode: psm, tessedit_char_whitelist: wl });
+    const { data } = await w.recognize(c, {}, { blocks: true, text: false });
+    const out = [];
+    (data.blocks || []).forEach(bl => (bl.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(wd => {
+      const t = (wd.text || '').trim();
+      if (!t) return;
+      out.push({ t, c: wd.confidence, x0: x0 + wd.bbox.x0 / sc, x1: x0 + wd.bbox.x1 / sc, y0: y0 + wd.bbox.y0 / sc, y1: y0 + wd.bbox.y1 / sc,
+        s: (wd.symbols || []).map(sy => ({ t: sy.text, x0: x0 + sy.bbox.x0 / sc, x1: x0 + sy.bbox.x1 / sc })) });
+    }))));
+    return out;
+  }
+
+  // Muster aus einer Pfeilreihe: Zählzeiten darunter geben das Raster, die Zeile darüber Name und Tempo
+  async function readStrum(pg, band, w) {
+    const bh = band.h, comps = components(pg);
+    const arrowIds = new Set(band.items.map(a => a.id));
+    const xa = band.x0 - bh * 1.5, xb = band.x1 + bh * 2;
+    const inX = c => c.x1 > xa && c.x0 < xb;
+    // Beschriftung der Zählzeiten: kleine Zeichen direkt unter den Pfeilen
+    const lbl = comps.filter(c => !arrowIds.has(c.id) && inX(c) && c.y0 > band.y1 - bh * 0.1 && c.y0 < band.y1 + bh * 0.9 && c.h > bh * 0.15 && c.h < bh * 0.75 && c.w < bh * 0.6 && c.n > 4);
+    let labels = [];
+    if (lbl.length >= 2) {
+      const top = Math.min(...lbl.map(c => c.y0));
+      const line = lbl.filter(c => c.y0 < top + bh * 0.3);
+      line.sort((a, b) => a.x0 - b.x0);
+      line.forEach(c => { const g = labels[labels.length - 1]; if (g && c.x0 - g.x1 < bh * 0.12) { g.x1 = Math.max(g.x1, c.x1); g.y1 = Math.max(g.y1, c.y1); } else labels.push({ x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 }); });
+    }
+    const labelBox = labels.length ? { x0: labels[0].x0 - 4, x1: labels[labels.length - 1].x1 + 4, y0: Math.min(...labels.map(l => l.y0)) - 3, y1: Math.max(...labels.map(l => l.y1)) + 3 } : null;
+    // Ziffern der Zählzeiten lesen (1 & 2 & … oder 1 & a 2 & a …)
+    let digits = [], perBeat = 0;
+    if (labelBox && labels.length >= 2) {
+      const ws = await ocrCrop(pg, w, labelBox, { psm: '7', wl: '123456789&+ea' });
+      ws.forEach(x => (x.s && x.s.length ? x.s : [x]).forEach(sy => { if (/^[1-9]$/.test(sy.t)) digits.push({ v: +sy.t, x: (sy.x0 + sy.x1) / 2 }); }));
+      digits.sort((p, q) => p.x - q.x);
+      const d1 = digits.findIndex(d => d.v === 1), d2 = digits.findIndex(d => d.v === 2);
+      if (d1 >= 0 && d2 > d1) perBeat = labels.filter(l => (l.x0 + l.x1) / 2 >= digits[d1].x - 2 && (l.x0 + l.x1) / 2 < digits[d2].x - 2).length;
+    }
+    let run = [];
+    digits.forEach(d => { if (!run.length) { if (d.v === 1) run = [d]; } else if (d.v === run[run.length - 1].v + 1) run.push(d); });
+    const items = band.items.map(a => ({ x: a.x, c: a.dir }));
+    items.sort((p, q) => p.x - q.x);
+    // Raster: Abstand eines Schlags (B) und Lage der „1“ (x1)
+    let B, x1, bpb = 4, sub0 = 0;
+    const lx = labels.map(l => (l.x0 + l.x1) / 2);
+    const lgap = median(lx.slice(1).map((x, k) => x - lx[k]));
+    if (run.length >= 2) {
+      B = (run[run.length - 1].x - run[0].x) / (run[run.length - 1].v - run[0].v);
+      x1 = run[0].x; bpb = Math.max(2, run[run.length - 1].v);
+      if (perBeat === 3) sub0 = 3;
+      // Ziffer am Ende nicht gelesen, aber es gibt weitere Zählzeiten: Takt verlängern
+      const nBeats = Math.round((lx[lx.length - 1] - x1) / B + 0.45);
+      if (labels.length >= 4 && nBeats > bpb && nBeats <= 6 && !digits.some(d => d.v === 1 && d.x > run[run.length - 1].x)) bpb = nBeats;
+    } else if (labels.length >= 4 && lgap > 0) {
+      // Zählzeiten nicht lesbar: jede Beschriftung ist eine Achtel, die erste ist die „1“
+      B = lgap * 2; x1 = lx[0]; bpb = Math.max(2, Math.min(6, Math.round(labels.length / 2)));
+    }
+    let best = null;
+    if (!B) {
+      // ohne Zählzeiten (z. B. „↓ ↓↑ ↑↓↑“ als Text): größere Lücke = Leerzeichen, dann wie „D DU UDU“ lesen
+      const gaps = items.slice(1).map((a, k) => a.x - items[k].x);
+      const g0 = Math.min(...gaps);
+      const str = items.map((a, k) => (k && gaps[k - 1] > g0 * 1.25 ? ' ' : '') + a.c).join('');
+      best = window.Strum ? Strum.fromText(str, 4) : null;
+    }
+    for (const sub of best ? [] : sub0 ? [sub0] : [2, 4, 3]) {
+      const n = bpb * sub, arr = new Array(n).fill('-');
+      let ok = true;
+      items.forEach(a => {
+        const pos = (a.x - x1) / B * sub;
+        if (pos < -0.35 || pos > n - 0.5) return;
+        const k = Math.max(0, Math.round(pos));
+        if (arr[k] !== '-' || Math.abs(pos - k) > 0.3) ok = false; else arr[k] = a.c;
+      });
+      if (ok) { best = arr.join(''); break; }
+    }
+    if (!best || !/[DU]/.test(best)) return null;
+    // Name und Tempo über den Pfeilen, z. B. "ALL 86 bpm", "CHORUS 120 bpm" (Akzentzeichen direkt über den Pfeilen auslassen)
+    const txt = comps.filter(c => !arrowIds.has(c.id) && inX(c) && c.y1 < band.y0 - bh * 0.1 && c.y0 > band.y0 - bh * 3 && c.h > bh * 0.3 && c.h < bh * 1.1 && c.n > 6);
+    let label = '', bpm = 0, top = band.y0 - bh * 0.7;
+    if (txt.length) {
+      const low = txt.reduce((a, b) => (b.y1 > a.y1 ? b : a));
+      const line = txt.filter(c => c.y1 > low.y0 + (low.y1 - low.y0) * 0.3 && c.y0 < low.y1);
+      const box = { x0: Math.min(...line.map(c => c.x0)) - 6, x1: Math.max(...line.map(c => c.x1)) + 6, y0: Math.min(...line.map(c => c.y0)) - 4, y1: Math.max(...line.map(c => c.y1)) + 4 };
+      const ws = await ocrCrop(pg, w, box, { psm: '7' });
+      const t = ws.map(x => x.t).join(' ');
+      const m = /(\d{2,3})\s*b\s*p\s*m/i.exec(t);
+      if (m || /^[A-Za-zÄÖÜäöü]+( \d)?$/.test(t.trim())) {
+        if (m) bpm = +m[1];
+        label = t.replace(/\d{2,3}\s*b\s*p\s*m.*$/i, '').replace(/[^A-Za-zÄÖÜäöüß0-9 -]/g, '').trim();
+        top = box.y0;
+      }
+    }
+    // Balken unter den Zählzeiten
+    const lowEnd = labelBox ? labelBox.y1 : band.y1;
+    const beams = comps.filter(c => inX(c) && c.y0 > lowEnd - 2 && c.y0 < lowEnd + bh * 0.6 && c.h < bh * 0.6);
+    const bottom = Math.max(lowEnd, ...beams.map(c => c.y1)) + 3;
+    return { p: best, bpb, label, bpm, zone: { x0: xa - bh, x1: xb + bh, y0: top, y1: bottom }, y: band.y0 };
+  }
+
+  // Griffbilder: gitterförmige Flächen deutlich größer als ein Buchstabe
+  function gridZones(pg, rowH, cw) {
+    return components(pg)
+      .filter(c => c.w >= cw * 2.5 && c.h >= rowH * 2.3 && c.w < pg.W * 0.3 && c.h < pg.W * 0.45 && c.n / (c.w * c.h) < 0.4)
+      .map(c => ({ x0: c.x0 - cw * 1.3, x1: c.x1 + cw * 1.3, y0: c.y0 - rowH * 2.6, y1: c.y1 + rowH * 1.4 }));
   }
 
   /* ---------- Text: Wörter → Zeilen → Chord-Sheet ---------- */
@@ -325,57 +547,166 @@ window.OCR = (function () {
     return m ? `[${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}${m[2] ? ' ' + m[2] : ''}]` : null;
   }
 
+  const META = /^(capo|kapo|kapodaster|tuning|stimmung|key|tonart|difficulty|schwierigkeit|tempo|bpm|time|takt|taktart|author|autor|level|strumming|strum)\b/i;
+  const HEADING = /^(chords?(\s+used)?|used chords|akkorde|akkordgriffe|griffbilder|strumming(\s+patterns?)?|strum(\s+patterns?)?|anschlag(smuster)?|schlagmuster)\s*:?$/i;
+  const PAGE_JUNK = /^(page|seite)\s*\d+\s*(\/|of|von)\s*\d+$|^\d+\s*\/\s*\d+$|(^|\s)(https?:\/\/)?[\w-]+(\.[\w-]+)*\.(com|de|net|org|at|ch|io|co)(\/\S*)?$/i;
+  const LOGO = /^(ultimate|guitar|com|ultimate\s*guitar(\s*com)?|ultimate-guitar(\.com)?)$/i;
+  const rowText = r => r.ws.map(w => w.t).join(' ');
+
+  /* Zweispaltige Seiten (z. B. Druckansicht): rechte Spalte hinter die linke hängen.
+     Erkennt eine Spalte daran, dass viele Zeilen genau an derselben Stelle weiter rechts beginnen
+     und keine Zeile über diese Stelle hinweg läuft. */
+  function columnize(words, cw, W) {
+    const rows = rowsOf(words);
+    const firsts = rows.map(r => r.ws[0].x0).sort((a, b) => a - b);
+    const leftM = firsts[Math.floor(firsts.length * 0.2)] || 0;
+    const regions = [];
+    let free = rows.slice();
+    for (let iter = 0; iter < 4 && free.length > 6; iter++) {
+      const starts = [];
+      free.forEach(r => r.ws.forEach((w, k) => {
+        if (k && w.x0 - r.ws[k - 1].x1 < cw * 2.5) return;
+        if (w.x0 < leftM + W * 0.22) return;
+        starts.push({ x: w.x0, r });
+      }));
+      let best = null;
+      starts.forEach(st => {
+        const near = starts.filter(o => Math.abs(o.x - st.x) < cw * 0.8);
+        const rs = [...new Set(near.map(o => o.r))];
+        if (rs.length >= 4 && (!best || rs.length > best.rs.length)) best = { x: Math.min(...near.map(o => o.x)), rs };
+      });
+      if (!best) break;
+      const X = best.x - cw * 0.4;
+      // Spalte nur, wenn links davon überall ein breiter leerer Streifen ist und rechts auch Text (nicht nur Akkorde) beginnt
+      const crosses = r => r.ws.some(w => w.x0 < X - cw * 0.3 && w.x1 > X - cw * 2.2);
+      const idx = best.rs.map(r => free.indexOf(r)).sort((a, b) => a - b);
+      let i0 = idx[0], i1 = idx[idx.length - 1];
+      const span = free.slice(i0, i1 + 1);
+      const bad = span.filter(crosses).length;
+      const textStarts = best.rs.filter(r => { const ws = r.ws.filter(w => w.x0 >= X); return ws.length && !ws.every(w => isChord(fixChord(w.t))); }).length;
+      if (bad > Math.max(0, span.length * 0.08) || best.rs.length < span.length * 0.2 || textStarts < 2) { free = free.filter(r => !best.rs.includes(r)); continue; }
+      // nach unten erweitern: linke Spalte kann länger sein als die rechte
+      const rowH = median(span.map(r => r.h)) || cw * 2;
+      while (i1 + 1 < free.length && !crosses(free[i1 + 1]) && free[i1 + 1].y0 - free[i1].y1 < rowH * 2.2 && !PAGE_JUNK.test(rowText(free[i1 + 1]))) i1++;
+      const ya = free[i0].y0 - 1, yb = free[i1].y1 + 1;
+      regions.push({ X, ya, yb, D: yb - ya + rowH * 2 });
+      free = free.slice(0, i0).concat(free.slice(i1 + 1));
+    }
+    regions.sort((a, b) => a.ya - b.ya);
+    const map = (x, y) => {
+      let dy = 0, dx = 0;
+      regions.forEach(R => { if (y > R.yb) dy += R.D; else if (y >= R.ya && x >= R.X) { dy += R.D; dx = leftM - R.X - cw * 0.4; } });
+      return { dx, dy };
+    };
+    if (!regions.length) return { words, map: () => ({ dx: 0, dy: 0 }), n: 0 };
+    const out = words.map(w => {
+      const { dx, dy } = map(w.x0, (w.y0 + w.y1) / 2);
+      if (!dx && !dy) return w;
+      return Object.assign({}, w, { x0: w.x0 + dx, x1: w.x1 + dx, y0: w.y0 + dy, y1: w.y1 + dy, s: w.s ? w.s.map(sy => Object.assign({}, sy, { x0: sy.x0 + dx, x1: sy.x1 + dx })) : w.s });
+    });
+    return { words: out, map, n: regions.length };
+  }
+
+  /* mode: 'first' = erstes Bild (Titel, Interpret suchen), sonst Fortsetzung */
   function buildPage(pg, first) {
     const inStaff = w => pg.staffs.some(st => (w.y0 + w.y1) / 2 > st.top - 4 && (w.y0 + w.y1) / 2 < st.bottom + 4);
-    let words = pg.words.filter(w => !inStaff(w) && (w.c > 25 || /[A-Za-z0-9]{2,}/.test(w.t)));
+    const inZone = w => { const cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2; return (pg.zones || []).some(z => cx > z.x0 && cx < z.x1 && cy > z.y0 && cy < z.y1); };
+    let words = pg.words.filter(w => !inStaff(w) && !inZone(w) && (w.c > 25 || /[A-Za-z0-9]{2,}/.test(w.t)));
     // Zeichenbreite aus längeren Wörtern
     const cw = median(words.filter(w => w.t.length >= 3 && /^[A-Za-zÄÖÜäöüß',]+$/.test(w.t)).map(w => (w.x1 - w.x0) / w.t.length)) || 20;
     words = splitWords(words, cw);
+    const col = columnize(words, cw, pg.W);
+    words = col.words;
     let rows = rowsOf(words);
     const hMed = median(rows.map(r => r.h)) || 30;
     const left = median(rows.map(r => r.ws[0].x0).sort((a, b) => a - b).slice(0, Math.max(3, rows.length >> 2)));
-    // Bedienelemente entfernen: Statusleiste, weit verteilte Knopf-Beschriftungen, Einzelsymbole
+    // Zeichenabstand (bei Schreibmaschinenschrift genau): Abstand der Wortanfänge / Zeichen inkl. Leerzeichen
+    const pitches = [];
+    rows.forEach(r => r.ws.slice(1).forEach((w, k) => { const a = r.ws[k]; if (a.t.length >= 2 && w.x0 - a.x1 < cw * 1.8) pitches.push((w.x0 - a.x0) / (a.t.length + 1)); }));
+    const pitch = pitches.length >= 6 ? median(pitches) : cw * 1.06;
+    const isStatus = r => r.cy < pg.W * 0.16 && r.ws.some(w => /^\d{1,2}[:.]\d{2}$/.test(w.t) || /^\d{1,3}%$/.test(w.t) || /^(5G|4G|LTE|3G)$/i.test(w.t));
+    // Bedienelemente entfernen: Statusleiste, Seitenzahlen, Adresszeile, Überschriften wie „CHORDS“,
+    // weit verteilte Knopf-Beschriftungen, Einzelsymbole, reine Ziffernzeilen (Griff-Fingersätze, Zählzeiten)
     rows = rows.filter(r => {
-      if (pg.phone && r.cy < pg.H * 0.055) return false;
+      const t = rowText(r);
+      if (isStatus(r)) return false;
+      if (PAGE_JUNK.test(t) || HEADING.test(t)) return false;
+      if (META.test(t)) return true;
       if (chordRowInfo(r) || r.ws.some(w => isChord(fixChord(w.t)))) return true;
       const gaps = r.ws.slice(1).map((w, k) => w.x0 - r.ws[k].x1);
       if (r.ws.length >= 2 && r.ws.length <= 6 && Math.min(...gaps) > cw * 3.5) return false;
+      if (r.ws.every(w => /^[\d×xX·.,:;()\/&+%-]+$/.test(w.t))) return false;
       if (!r.ws.some(w => /[A-Za-zÄÖÜäöüß0-9]{2,}/.test(w.t))) return false;
       return true;
     });
-    // Titel und Interpret: große Schrift oben auf dem ersten Bild
+    const isContent = r => !META.test(rowText(r)) && (chordRowInfo(r) || sectionFix(rowText(r)));
+    // Kopfbereich (vor dem ersten Akkord bzw. Abschnitt): Logo-Schrift und Knöpfe am rechten Rand entfernen
+    let headEnd = rows.findIndex(isContent);
+    if (headEnd < 0) headEnd = Math.min(rows.length, 6);
+    for (let i = 0; i < headEnd; i++) {
+      const r = rows[i];
+      if (r.ws.every(w => LOGO.test(w.t))) { r.ws = []; continue; }
+      if (META.test(rowText(r)) || r.ws[0].x0 > pg.W * 0.4) continue;
+      // ab einer großen Lücke in der rechten Bildhälfte (Logo, Knöpfe) abschneiden
+      const cut = r.ws.findIndex((w, k) => k && w.x0 > pg.W * 0.55 && w.x0 - r.ws[k - 1].x1 > cw * 6);
+      const keep = cut > 0 ? r.ws.slice(0, cut) : r.ws;
+      if (keep.length !== r.ws.length) { r.ws = keep; r.y0 = Math.min(...keep.map(w => w.y0)); r.y1 = Math.max(...keep.map(w => w.y1)); }
+    }
+    rows = rows.filter(r => r.ws.length);
+    headEnd = rows.findIndex(isContent);
+    if (headEnd < 0) headEnd = Math.min(rows.length, 6);
+    // Titel und Interpret: „Titel Chords by Interpret“, sonst große Schrift, sonst die oberste Zeile
     let title = '', artist = '';
     if (first) {
-      const topRows = rows.filter(r => r.cy < pg.H * 0.35).slice(0, 8);
-      const big = topRows.filter(r => r.h > hMed * 1.35 && !chordRowInfo(r)).sort((a, b) => b.h - a.h)[0];
-      for (const r of topRows) {
-        const m = /^(.+?)\s+(?:chords|tabs?|akkorde|ukulele chords|bass tabs?)\s+(?:by|von)\s+(.+)$/i.exec(r.ws.map(w => w.t).join(' '));
-        if (m) { title = m[1]; artist = m[2]; rows.splice(rows.indexOf(r), 1); break; }
-      }
-      if (!title && big) {
-        title = big.ws.map(w => w.t).join(' ').replace(/\s+(chords|tab|akkorde)$/i, '');
-        const i = rows.indexOf(big);
-        const nx = rows[i + 1];
-        if (nx && nx.ws.length <= 5 && !chordRowInfo(nx) && !sectionFix(nx.ws.map(w => w.t).join(' ')) && nx.y0 - big.y1 < hMed * 2.2 && !/capo|tuning|key|stimmung/i.test(nx.ws.map(w => w.t).join(' '))) {
-          artist = nx.ws.map(w => w.t).join(' ');
-          rows.splice(i + 1, 1);
+      const head = rows.slice(0, headEnd).filter(r => !META.test(rowText(r)) && r.ws[0].x0 < pg.W * 0.5 && r.ws.some(w => /[A-Za-zÄÖÜäöüß]{2,}/.test(w.t)));
+      let tr = null, extra = [];
+      const TB = /^(.+?)\s+(?:chords|tabs?|akkorde|ukulele chords|bass tabs?|guitar pro|chords\s*&\s*tabs?)\s+(?:by|von)\s+(.+)$/i;
+      for (let k = 0; k < head.length && !tr; k++) {
+        const r = head[k], nx = head[k + 1];
+        const cands = [[r]];
+        // „Titel Chords“ / „by Interpret“ über zwei Zeilen umbrochen
+        if (nx && nx.y0 - r.y1 < r.h * 1.2 && (/(chords|tabs?|akkorde)(\s+(by|von))?$/i.test(rowText(r)) || /^(by|von)\b/i.test(rowText(nx)))) cands.unshift([r, nx]);
+        for (const rs of cands) {
+          const m = TB.exec(rs.map(rowText).join(' '));
+          if (m) { title = m[1]; artist = m[2]; tr = rs[0]; extra = rs.slice(1); break; }
         }
-        rows.splice(i, 1);
-        // alles oberhalb des Titels ist Bedienoberfläche
-        rows = rows.filter(r => r.cy > big.cy);
       }
+      if (!tr) {
+        const big = head.filter(r => r.h > hMed * 1.3).sort((a, b) => b.h - a.h)[0];
+        tr = big || head[0] || null;
+        if (tr) {
+          title = rowText(tr).replace(/\s+(chords|tabs?|akkorde)$/i, '');
+          // langer Titel in zwei Zeilen
+          let i = rows.indexOf(tr);
+          const cont = rows[i + 1];
+          if (big && cont && i + 1 < headEnd && cont.h > tr.h * 0.85 && cont.y0 - tr.y1 < tr.h * 0.8 && !META.test(rowText(cont))) {
+            title += ' ' + rowText(cont); rows.splice(i + 1, 1);
+          }
+          const nx = rows[i + 1];
+          if (nx && i + 1 < headEnd && nx.ws.length <= 6 && !META.test(rowText(nx)) && nx.y0 - tr.y1 < hMed * 2.2) {
+            artist = rowText(nx).replace(/^(by|von)\s+/i, '');
+            rows.splice(i + 1, 1);
+          }
+        }
+      }
+      if (tr) {
+        // alles oberhalb des Titels ist Bedienoberfläche
+        rows = rows.filter(r => r !== tr && !extra.includes(r) && r.cy >= tr.cy);
+      }
+      title = title.replace(/\s{2,}/g, ' ').trim(); artist = artist.replace(/\s{2,}/g, ' ').trim();
     }
     // Zeilen in Text umwandeln
     const out = [];
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
-      const chordToks = chordRowInfo(r);
+      const meta = META.test(rowText(r));
+      const chordToks = meta ? null : chordRowInfo(r);
       if (chordToks) {
         const nx = rows[i + 1];
-        const pairs = nx && !chordRowInfo(nx) && nx.y0 - r.y1 < hMed * 1.3 && !sectionFix(nx.ws.map(w => w.t).join(' '));
+        const pairs = nx && !chordRowInfo(nx) && !META.test(rowText(nx)) && nx.y0 - r.y1 < hMed * 1.3 && !sectionFix(rowText(nx));
         let line = '';
         chordToks.forEach(({ w, t }) => {
-          let pos = pairs ? charIndexAt(nx.ws, w.x0, cw) : Math.max(0, Math.round((w.x0 - left) / cw));
+          let pos = pairs ? charIndexAt(nx.ws, w.x0, pitch) : Math.max(0, Math.round((w.x0 - left) / pitch));
           if (line.length && pos <= line.length) pos = line.length + 1;
           line = line.padEnd(pos, ' ') + t;
         });
@@ -392,15 +723,16 @@ window.OCR = (function () {
       if (nx && nx.y0 - r.y1 > hMed * 1.6 && !chordRowInfo(nx)) out.push({ y: r.cy + 1, t: '', blank: true });
     }
     pg.tabs.forEach(tb => {
-      out.push({ y: tb.y, t: '', blank: true });
-      tb.lines.forEach((l, k) => out.push({ y: tb.y + 0.1 + k * 0.01, t: l }));
-      out.push({ y: tb.y + 0.2, t: '', blank: true });
+      const y = tb.y + col.map(tb.x || 0, tb.y).dy;
+      out.push({ y, t: '', blank: true });
+      tb.lines.forEach((l, k) => out.push({ y: y + 0.1 + k * 0.01, t: l }));
+      out.push({ y: y + 0.2, t: '', blank: true });
     });
     out.sort((a, b) => a.y - b.y);
     const lines = [];
     out.forEach(o => { if (o.blank && (!lines.length || lines[lines.length - 1] === '')) return; lines.push(o.blank ? '' : o.t.replace(/\s+$/, '')); });
     while (lines.length && lines[lines.length - 1] === '') lines.pop();
-    return { lines, title, artist, cw };
+    return { lines, title, artist, cw, columns: col.n };
   }
 
   /* Mehrere Screenshots zusammensetzen: Überlappung finden und nur einmal übernehmen */
@@ -470,6 +802,73 @@ window.OCR = (function () {
     } finally { await w.setParameters({ tessedit_pageseg_mode: '3', tessedit_char_whitelist: '' }); }
   }
 
+  /* Tesseract übersieht manchmal einzelne, weit eingerückte Wörter (oft genau die Akkorde über dem Text).
+     Tinte, die zu keinem erkannten Wort gehört, wird deshalb Zeile für Zeile noch einmal gelesen. */
+  async function recoverMissed(pg, w) {
+    const words = pg.words;
+    if (!words.length) return;
+    const rowH = median(words.map(x => x.y1 - x.y0)) || 20;
+    const cw = median(words.filter(x => x.t.length >= 3 && /^[A-Za-z]+$/.test(x.t)).map(x => (x.x1 - x.x0) / x.t.length)) || 10;
+    const buckets = new Map();
+    words.forEach(x => { for (let b = Math.floor(x.y0 / 50); b <= Math.floor(x.y1 / 50); b++) { if (!buckets.has(b)) buckets.set(b, []); buckets.get(b).push(x); } });
+    const covered = c => {
+      for (let b = Math.floor(c.y0 / 50); b <= Math.floor(c.y1 / 50); b++) for (const x of buckets.get(b) || []) if (c.x1 >= x.x0 - 3 && c.x0 <= x.x1 + 3 && c.y1 >= x.y0 - 3 && c.y0 <= x.y1 + 3) return true;
+      return false;
+    };
+    const inZone = c => { const cx = (c.x0 + c.x1) / 2, cy = (c.y0 + c.y1) / 2; return pg.zones.some(z => cx > z.x0 && cx < z.x1 && cy > z.y0 && cy < z.y1) || pg.staffs.some(st => cy > st.top - 4 && cy < st.bottom + 4); };
+    const cand = components(pg).filter(c => c.h >= rowH * 0.4 && c.h <= rowH * 1.5 && c.w <= cw * 8 && c.n >= 8 && !covered(c) && !inZone(c))
+      .sort((a, b) => (a.y0 + a.y1) - (b.y0 + b.y1));
+    // erst Zeilen bilden, dann innerhalb der Zeile von links nach rechts zu Wörtern zusammenfassen
+    const lines = [];
+    cand.forEach(c => {
+      const cy = (c.y0 + c.y1) / 2;
+      const ln = lines.find(l => Math.abs(l.cy - cy) < rowH * 0.6);
+      if (ln) ln.cs.push(c); else lines.push({ cy, cs: [c] });
+    });
+    const boxes = [];
+    lines.forEach(ln => {
+      ln.cs.sort((a, b) => a.x0 - b.x0);
+      let cur = null;
+      ln.cs.forEach(c => {
+        if (cur && c.x0 - cur.x1 < cw * 1.6) { cur.x1 = Math.max(cur.x1, c.x1); cur.y0 = Math.min(cur.y0, c.y0); cur.y1 = Math.max(cur.y1, c.y1); }
+        else { cur = { x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 }; boxes.push(cur); }
+      });
+    });
+    const todo = boxes.filter(b => b.y1 - b.y0 >= rowH * 0.55).slice(0, 40);
+    if (!todo.length) return;
+    await w.setParameters({ tessedit_pageseg_mode: '7' });
+    try {
+      for (const b of todo) {
+        const pad = Math.round(rowH * 0.6);
+        const x0 = Math.max(0, b.x0 - pad), x1 = Math.min(pg.W - 1, b.x1 + pad), y0 = Math.max(0, b.y0 - pad), y1 = Math.min(pg.H - 1, b.y1 + pad);
+        const c = document.createElement('canvas');
+        c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+        c.getContext('2d').drawImage(pg.canvas, x0, y0, c.width, c.height, 0, 0, c.width, c.height);
+        const read = async () => {
+          const { data } = await w.recognize(c, {}, { blocks: true, text: false });
+          const got = [];
+          (data.blocks || []).forEach(bl => (bl.paragraphs || []).forEach(p => (p.lines || []).forEach(l => (l.words || []).forEach(wd => {
+            const t = (wd.text || '').trim();
+            if (!t || !/[A-Za-z0-9]/.test(t) || wd.confidence < (isChord(fixChord(t)) ? 30 : 55)) return;
+            got.push({ t, c: wd.confidence, x0: wd.bbox.x0 + x0, x1: wd.bbox.x1 + x0, y0: wd.bbox.y0 + y0, y1: wd.bbox.y1 + y0,
+              s: (wd.symbols || []).map(sy => ({ t: sy.text, x0: sy.bbox.x0 + x0, x1: sy.bbox.x1 + x0 })) });
+          }))));
+          return got;
+        };
+        let got = await read();
+        const chords = g => g.filter(x => isChord(fixChord(x.t))).length;
+        // kurze Stücke sind meist Akkorde: notfalls nur mit Akkord-Zeichen lesen
+        if (b.x1 - b.x0 < cw * 10 && (!got.length || chords(got) < got.length)) {
+          await w.setParameters({ tessedit_char_whitelist: 'ABCDEFGHabcdefghmjisudn#0123456789/()+' });
+          const alt = await read();
+          await w.setParameters({ tessedit_char_whitelist: '' });
+          if (chords(alt) > chords(got)) got = alt;
+        }
+        words.push(...got);
+      }
+    } finally { await w.setParameters({ tessedit_pageseg_mode: '3', tessedit_char_whitelist: '' }); }
+  }
+
   /* Öffentliche Funktion: Bilder → Chord-Sheet-Text */
   async function readSong(files, { lang = 'eng', onProgress } = {}) {
     const say = (msg, p) => onProgress && onProgress(msg, p);
@@ -503,14 +902,32 @@ window.OCR = (function () {
         say(pre + 'Tab wird gelesen …', (i + 0.9) / files.length);
         try { const tb = await readStaff(pg, st); if (tb.notes) { pg.tabs.push(tb); tabCount++; } } catch (e) { console.warn(e); }
       }
-      pages.push(buildPage(pg, true));
+      // Strumming-Pfeile und Griffbilder im Bild suchen
+      pg.zones = []; pg.strums = [];
+      try {
+        const rowH = median(pg.words.map(w => w.y1 - w.y0)) || 20;
+        const cw = median(pg.words.filter(w => w.t.length >= 3 && /^[A-Za-z]+$/.test(w.t)).map(w => (w.x1 - w.x0) / w.t.length)) || 10;
+        for (const b of arrowBands(pg)) {
+          pg.zones.push({ x0: b.x0 - b.h, x1: b.x1 + b.h, y0: b.y0 - 2, y1: b.y1 + 2 });
+          say(pre + 'Strumming-Pattern wird gelesen …', (i + 0.92) / files.length);
+          const st = await readStrum(pg, b, w);
+          if (st) { pg.strums.push(st); pg.zones.push(st.zone); }
+        }
+        await w.setParameters({ tessedit_pageseg_mode: '3', tessedit_char_whitelist: '' });
+        pg.zones.push(...gridZones(pg, rowH, cw));
+        say(pre + 'Text wird noch einmal geprüft …', (i + 0.95) / files.length);
+        await recoverMissed(pg, w);
+      } catch (e) { console.warn(e); }
+      pg.lab = pg.comps = null;
       pg.canvas.width = pg.canvas.height = 1; pg.lum = null;
+      pg.built = buildPage(pg, false);
+      pages.push(pg);
     }
     progressCb = null;
     // Reihenfolge: wie ausgewählt, außer die Überlappungen passen in einer anderen Reihenfolge besser
     let order = pages.map((_, i) => i);
     if (pages.length > 1 && pages.length <= 5) {
-      const sc = pages.map(a => pages.map(b => a === b ? 0 : overlap(a.lines, b.lines)));
+      const sc = pages.map(a => pages.map(b => a === b ? 0 : overlap(a.built.lines, b.built.lines)));
       let best = { o: order, v: order.slice(1).reduce((v, x, k) => v + sc[order[k]][x], 0) };
       (function perm(rest, cur) {
         if (!rest.length) { const v = cur.slice(1).reduce((t, x, k) => t + sc[cur[k]][x], 0); if (v > best.v) best = { o: cur, v }; return; }
@@ -519,12 +936,28 @@ window.OCR = (function () {
       order = best.o;
     }
     const ordered = order.map(i => pages[i]);
-    let lines = ordered[0] ? ordered[0].lines : [];
-    for (let i = 1; i < ordered.length; i++) lines = merge(lines, ordered[i].lines);
-    const head = ordered.find(p => p.title) || {};
+    // Titel nur auf dem ersten Bild suchen (bei den anderen wäre die oberste Zeile Liedtext)
+    const head = ordered[0] ? buildPage(ordered[0], true) : { lines: [], title: '', artist: '' };
+    let lines = head.lines;
+    for (let i = 1; i < ordered.length; i++) lines = merge(lines, ordered[i].built.lines);
+    // Anschlagmuster vom Bild als Kopfzeilen, die der Chord-Sheet-Leser versteht
+    const strums = [];
+    ordered.forEach(pg => pg.strums.forEach(st => { if (!strums.some(o => o.p === st.p && o.label === st.label)) strums.push(st); }));
+    const meta = [];
+    const bpm = (strums.find(st => st.bpm) || {}).bpm;
+    if (bpm) meta.push(`Tempo: ${bpm} bpm`);
+    if (strums.length) {
+      const isRef = st => /chorus|refrain/i.test(st.label);
+      const main = strums.find(st => /^(all|alle|main|whole song|ganzes lied)$/i.test(st.label)) || strums.find(st => !isRef(st)) || strums[0];
+      if (main.bpb !== 4) meta.push(`Time: ${main.bpb}/4`);
+      meta.push(`Strumming: ${main.p}`);
+      strums.filter(st => st !== main && st.bpb === main.bpb).forEach(st => meta.push(`Strumming (${isRef(st) ? 'Chorus' : (st.label || 'Teil').replace(/\b\w/g, c => c.toUpperCase()).replace(/\B\w+/g, w => w.toLowerCase())}): ${st.p}`));
+    }
     say('Fertig', 1);
-    return { text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim(), title: head.title || '', artist: head.artist || '', tabs: tabCount, pages: pages.length };
+    const text = (meta.length ? meta.join('\n') + '\n' : '') + lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    return { text: text.trim(), title: head.title || '', artist: head.artist || '', tabs: tabCount, pages: pages.length,
+      strum: strums.length ? { n: strums.length, bpm: bpm || 0 } : null };
   }
 
-  return { readSong, release, _internal: { merge, buildPage, fixChord, findStaffs, staffGlyphs, prepare, readStaff, getWorker } };
+  return { readSong, release, _internal: { merge, buildPage, fixChord, findStaffs, staffGlyphs, prepare, readStaff, getWorker, arrowBands, readStrum, components, arrowShape, columnize } };
 })();

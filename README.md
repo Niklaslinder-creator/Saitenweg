@@ -33,7 +33,7 @@ Oder einfach den GitHub-Pages-Link oben im Browser öffnen.
 | Bereich   | Funktionen |
 |-----------|-----------|
 | Start     | **Tagestraining** (täglicher Plan, ca. 15 Min), Tagesziel, Streak, Level, Wochenübersicht, Lernpfad mit 44 Schritten in 3 Kapiteln |
-| Lieder    | 13 gemeinfreie Lieder; **Lied per Screenshots hinzufügen** (Akkorde, Text, Abschnitte, Capo und Tabs werden erkannt, auch aus mehreren Bildern) oder Chord-Sheet einfügen; **Anschlag wie im Original** für jedes Lied, dazu leichtere Variante und Alternativen, Muster je Abschnitt (z. B. Refrain), eigenes Muster antippen oder vorspielen; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; YouTube-Referenzvideo pro Lied |
+| Lieder    | 13 gemeinfreie Lieder; **Lied per Screenshots hinzufügen** (Akkorde, Text, Abschnitte, Capo, Tempo, Strumming-Pattern und Tabs werden erkannt, auch aus mehreren Bildern und zweispaltigen Seiten) oder Chord-Sheet einfügen; **Anschlag wie im Original** für jedes Lied, dazu leichtere Variante und Alternativen, Muster je Abschnitt (z. B. Refrain), eigenes Muster antippen oder vorspielen; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; YouTube-Referenzvideo pro Lied |
 | Fingerpicking | Tab-Player mit Griffbrett-Anzeige (welche Saite, welcher Bund), Modi Mitspielen / Warten auf mich / Anhören; 7 Übungen und Stücke; Text-Tabs einfügen; Tabs aus Liedern und Screenshots üben |
 | Üben      | Akkord-Trainer, Akkordwechsel (30 oder 60 s, zählt per Mikrofon), **Rhythmus-Trainer** (misst dein Strumming-Timing), **Tonleitern & Tonfolgen** (11 Übungen), **Tonfolgen-Echo**, Noten-Finder, Noten spielen (vom Notenblatt), **Griffbrett-Karte**, **Was spiele ich?** (Akkord-Erkennung live), **Aufnehmen & anhören**, Metronom, Akkord-Bibliothek |
 | Theorie   | Grundlagen & Tabs, Griffbrett, **Noten lesen**, Intervalle, Gehörbildung, Akkordaufbau, Tonarten & Stufen |
@@ -49,7 +49,7 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt. Einzige Bibliothek ist [Tesseract
 - `js/music.js` – Musiktheorie, Stimmungen, Akkordnamen (auch deutsch: H, Fis, Es)
 - `js/sheet.js` – Chord-Sheet-Parser, Transponieren, Capo-Versionen, Vereinfachen
 - `js/strum.js` – Anschlagmuster (Achtel/16tel/Triolen, Basston, Vorspielen per Mikrofon), `js/data-rhythms.js` – Muster bekannter Lieder,
-- `js/ocr.js` – Screenshot-Erkennung (Akkorde an die richtige Silbe, Bilder zusammensetzen, Tabs lesen), `js/tabs.js` – Tab-Stücke und Text-Tab-Import, `js/scales.js` – Tonleitern
+- `js/ocr.js` – Screenshot-Erkennung (Akkorde an die richtige Silbe, Bilder und Spalten zusammensetzen, Strumming-Pfeile und Tabs lesen), `js/tabs.js` – Tab-Stücke und Text-Tab-Import, `js/scales.js` – Tonleitern
 - `js/notation.js` – Notensystem als SVG, `js/path.js` – Lernpfad, `js/routine.js` – Tagestraining
 - `js/store.js` – Fortschritt in `localStorage`
 - `js/data-chords.js` – Griffbilder, `js/data-songs.js` – Lieder

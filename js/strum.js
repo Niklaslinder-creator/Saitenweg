@@ -24,7 +24,7 @@ window.Strum = (function () {
     { id: 'polka', bpb: 2, p: 'B-D-', name: 'Polka', desc: 'Bass und Schlag im 2/4-Takt' },
     { id: 'six', bpb: 6, p: 'D-D-DUD-D-DU', name: 'Sechser', desc: 'Für 6/4-Takt' },
   ];
-  const SUB_COUNT = { 1: [''], 2: ['', '+'], 3: ['', '+', 'a'], 4: ['', 'e', '+', 'e'] };
+  const SUB_COUNT = { 1: [''], 2: ['', '+'], 3: ['', '+', 'a'], 4: ['', 'e', '+', 'a'] };
   const VALID = /^[DUxXBb-]+$/;
 
   const subOf = pat => Math.max(1, Math.round(pat.p.length / (pat.bpb || 4)));
