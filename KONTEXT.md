@@ -1,7 +1,7 @@
 # Projektkontext: Saitenweg (Gitarren-Lern-App)
 
 Diese Datei hält den Stand des Projekts fest, damit jede neue Sitzung sofort weiß, worum es geht.
-Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, vormittags (Version 2.3)**
+Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, vormittags (Version 2.4)**
 
 ## Ziel (Wünsche von opkp)
 
@@ -20,6 +20,9 @@ Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, v
 - Stimmgerät muss **andere Stimmungen** können (z. B. Halbton tiefer).
 - Originalaufnahme muss nicht mitlaufen; ein **Referenzvideo** ist willkommen.
 - Wunsch zur Nutzung: Wenn das Projekt-Guthaben aufgebraucht ist, Aufwand wieder auf „mittel“ stellen (Wochenlimit schonen).
+- Wunsch (21.12.2026): Wenn wieder an der App entwickelt wird, Stufe auf **„sehr hoch“** stellen.
+- Strumming: pro Lied soll das **Muster aus dem Original** angezeigt werden, Alternativen erst danach (nicht überall dieselben 3 Muster).
+- Neue Lieder sollen sich **per Screenshot** hinzufügen lassen; Tabs ebenso.
 
 ## Entscheidungen
 
@@ -27,26 +30,29 @@ Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 21.12.2026, v
 |---|---|---|
 | Plattform | Web-App als PWA (installierbar am iPhone, läuft offline) | Ein Code für Mac und Handy, kein App-Store nötig |
 | Hosting | GitHub Pages, Repo `Niklaslinder-creator/Saitenweg` (öffentlich), URL `https://niklaslinder-creator.github.io/Saitenweg/` | Kostenlos; iPhone braucht https fürs Mikrofon |
-| Technik | Reines HTML/CSS/JS, keine Bibliotheken, kein Build | Läuft überall, leicht später zu ändern |
+| Technik | Reines HTML/CSS/JS, kein Build. Einzige Bibliothek: Tesseract.js 7 (Apache-2.0) für die Screenshot-Erkennung, liegt selbst gehostet in `vendor/tesseract/` | Läuft überall, leicht später zu ändern; keine fremden Server nötig |
 | Daten | Nur `localStorage` auf dem Gerät, Export/Import als JSON | Kein Server, kein Konto, privat |
 | Tonerkennung | YIN (Einzeltöne), Chroma-Vektor + Akkordvorlagen (Akkorde), Stimmung wird berücksichtigt. Seit 2.3: Hoch-/Tiefpass vor der Tonhöhe, Schwelle passt sich dem gemessenen Raumrauschen an, ausklingende Töne werden weiterverfolgt (Hysterese), YIN auf halber Abtastrate + Verfeinerung (60 Messungen/s) | Läuft komplett lokal; opkp fand die alte Erkennung zu unempfindlich |
 | Lieder | Gemeinfreie Lieder eingebaut; bekannte Lieder per **Chord-Sheet-Import** (Text bleibt auf dem Gerät) | Songtexte sind urheberrechtlich geschützt |
+| Anschlag pro Lied | Jedes Lied hat `rhythms`: erster Eintrag = Original (★), danach leichtere Variante und Alternativen; Muster können je Abschnitt wechseln (`parts`, z. B. Refrain). Die allgemeine Musterliste ist nur noch unter „Weitere Muster …“ | Wunsch von opkp: das Original-Muster statt immer derselben Auswahl |
+| Muster bekannter Lieder | `js/data-rhythms.js`: kleine Liste (ca. 18 Lieder) mit Richtwerten für Muster, Takt und Tempo; wird beim Import über Titel/Interpret gefunden. Sonst: Muster aus dem Sheet („Strumming: D DU UDU“), antippen oder per Mikrofon vorspielen | Keine KI/kein Server; Anschlag steht selten in Chord-Sheets |
+| Screenshot-Import | Texterkennung lokal im Browser (Tesseract, Sprachdaten Englisch/Deutsch ca. 4,3 MB, werden erst beim ersten Gebrauch geladen und dann offline gecacht). Akkorde werden über die Wortpositionen im Bild an die richtige Silbe gesetzt, mehrere Screenshots über überlappende Zeilen zusammengesetzt; Tabs (6 Linien) werden im Bild gesucht und Ziffer für Ziffer gelesen | Wunsch von opkp; keine KI-API |
 | Timing bei Chord-Sheets | „Schläge pro Akkord“ (2/4/8) einstellbar | Chord-Sheets enthalten keine Dauer |
 | Referenz | YouTube-Link pro Lied, eingebettet über youtube-nocookie, wird erst auf Knopfdruck geladen | Einbetten ist erlaubt, Datenschutz |
 | Design | Themen „Holz“ (dunkel, Standard) und „Papier“ (hell), Serifen-Überschriften, Notenlinien-Motiv | Wunsch: musikalischer, weniger Sci-Fi |
 | Notennamen | Standard deutsch (H statt B), umschaltbar | opkp schreibt Deutsch |
 | Name | „Saitenweg“ ist Arbeitstitel | opkp kann ihn jederzeit ändern |
 
-## Stand (Version 2.3)
+## Stand (Version 2.4)
 
 Arbeitsordner: `/mnt/project-files/gitarren-app/` (Projektdateien) und Git-Repo (siehe oben). Kopie am Mac: `~/IdeaProjects/Saitenweg/` (Stand von Version 1.0, wird bei Gelegenheit aktualisiert).
 
 Fertig:
 - **Start**: Tagestraining (täglich neu erzeugter Plan aus 7 Punkten, ca. 15 Min, Bonus-XP), Tagesziel, Streak, Level/XP, Wochenübersicht, Lernpfad-Vorschau
 - **Lernpfad**: 44 Schritte in 3 Kapiteln (Erste Schritte, Sicher begleiten, Weiterkommen). Kapitel 3 für opkps Niveau: Noten lesen, Tonleitern, Picking-Stücke, eigenes Lied, Barré, Tonfolgen-Echo. Willkommen mit 4 Niveaustufen.
-- **Lieder**: 13 gemeinfreie Stücke (u. a. Danny Boy mit C7, Fm, D7, G7; Bar-Format unterstützt Abschnitte und [Akkord]-Marker im Text); Chord-Sheet-Import (Akkorde über Text, ChordPro `[C]`, Abschnitte, Capo/Tuning/Titel erkennen, deutsche Akkordnamen); Versionen Original/ohne Capo/leichter mit Capo/vereinfacht; Transponieren; 14 Anschlagmuster zum Anhören; Mitspielen mit Lauflinie, Textzeile, Einzählen, Mikrofon-Wertung, Begleitung; Auto-Scroll; YouTube-Referenz
-- **Fingerpicking**: Tab-Player mit Griffbrett (aktueller + nächster Ton), Modi Mitspielen/Warten/Anhören, Schleife, Tempo; 7 Stücke (p-i-m-a, Travis, Rising Sun gezupft, Ode an die Freude, Greensleeves, Für Elise, Romanze); Text-Tab-Import
-- **Üben**: Akkord-Trainer, Akkordwechsel (30/60 s, Mikro zählt automatisch), Rhythmus-Trainer (Anschlag-Erkennung per Mikrofon, misst Timing gegen Klick, kalibriert die Mikrofon-Verzögerung beim Einzählen), Aufnehmen & anhören (Aufnahmen in IndexedDB auf dem Gerät), Griffbrett-Karte (Tonleitern/Akkordtöne auf dem ganzen Hals), Was spiele ich? (Live-Erkennung von Akkord oder Einzelton), Noten-Finder, Noten spielen (Note im System lesen und spielen), Tonleitern & Tonfolgen (11 Übungen, Griffbrett zeigt die ganze Lage blass, Grundtöne umrandet), Tonfolgen-Echo (App spielt vor, du spielst nach, wird länger), Metronom, Akkord-Bibliothek
+- **Lieder**: 13 gemeinfreie Stücke (u. a. Danny Boy mit C7, Fm, D7, G7; Bar-Format unterstützt Abschnitte und [Akkord]-Marker im Text); Chord-Sheet-Import (Akkorde über Text, ChordPro `[C]`, Abschnitte, Capo/Tuning/Titel erkennen, deutsche Akkordnamen); Versionen Original/ohne Capo/leichter mit Capo/vereinfacht; Transponieren; **Anschlag wie im Original pro Lied** (mit leichterer Variante, Alternativen, eigenem Muster, je Abschnitt verschieden, Achtel/16tel/Triolen, Basston); **Lied per Screenshots hinzufügen**; Muster-Editor (antippen, Text, per Mikrofon vorspielen); Tabs im Lied mit Griffbrett üben; Mitspielen mit Lauflinie, Textzeile, Einzählen, Mikrofon-Wertung, Begleitung; Auto-Scroll; YouTube-Referenz
+- **Fingerpicking**: Tab-Player mit Griffbrett (aktueller + nächster Ton), Modi Mitspielen/Warten/Anhören, Schleife, Tempo; 7 Stücke (p-i-m-a, Travis, Rising Sun gezupft, Ode an die Freude, Greensleeves, Für Elise, Romanze); Text-Tab-Import; Tab aus Screenshot (über „Lied hinzufügen“, reine Tabs werden als Fingerpicking-Stück gespeichert)
+- **Üben**: Akkord-Trainer, Akkordwechsel (30/60 s, Mikro zählt automatisch), Rhythmus-Trainer (auch mit dem Muster eines Liedes, Anschlag-Erkennung per Mikrofon, misst Timing gegen Klick, kalibriert die Mikrofon-Verzögerung beim Einzählen), Aufnehmen & anhören (Aufnahmen in IndexedDB auf dem Gerät), Griffbrett-Karte (Tonleitern/Akkordtöne auf dem ganzen Hals), Was spiele ich? (Live-Erkennung von Akkord oder Einzelton), Noten-Finder, Noten spielen (Note im System lesen und spielen), Tonleitern & Tonfolgen (11 Übungen, Griffbrett zeigt die ganze Lage blass, Grundtöne umrandet), Tonfolgen-Echo (App spielt vor, du spielst nach, wird länger), Metronom, Akkord-Bibliothek
 - **Theorie**: 7 Themen mit Lektion + je 10 Aufgaben (Grundlagen/Tabs, Griffbrett, Noten lesen, Intervalle, Gehörbildung, Akkordaufbau, Tonarten/Stufen)
 - **Stimmgerät**: 11 Stimmungen + chromatisch, Nadel läuft flüssig mit, solange die Saite klingt (auch beim Ausklingen), Verlauf der letzten 4 Sekunden, Pegel mit Schwellen-Strich, Empfindlichkeit direkt im Stimmgerät, Referenztöne
 - **Einstellungen**: Design Holz/Papier/auto, deutsche Notennamen, Linkshänder, Klick, Tagesziel, Mikro-Empfindlichkeit, Kammerton, Sicherung
@@ -55,6 +61,8 @@ Fertig:
 ## Ideen für später
 
 - Erkennung von Ab- und Aufschlag (Richtung) im Rhythmus-Trainer
+- Muster-Liste bekannter Lieder erweitern (`js/data-rhythms.js`)
+- Tab-Screenshots in Schriften mit Ligaturen werden noch nicht sicher gelesen
 - Mehr Tonleiter-Lagen (CAGED), Akkord-Umkehrungen
 - Synchronisation Video ↔ Lauflinie
 - Fortschritt zwischen iPhone und Mac abgleichen (z. B. per Datei)
@@ -63,5 +71,6 @@ Fertig:
 
 - 20.12.2026 abends: Projekt gestartet, Anforderungen aufgenommen, Prototyp 1.0 gebaut und getestet, auf den Mac gelegt.
 - 20./21.12.2026 nachts: Antworten von opkp eingearbeitet → Version 2.0: Stimmungen, Chord-Sheet-Import mit Versionen, Strumming-Pattern, Fingerpicking-Tabs, neues Design, Akkordwechsel 30/60 s, Noten lesen, Tonleitern & Echo, YouTube-Referenz, Lernpfad Kapitel 3. Auf GitHub veröffentlicht. Fehler behoben: Intervall-Quiz konnte hängen bleiben.
-- 21.12.2026 vormittags: Version 2.3: Erkennung empfindlicher (leise Töne und Akkorde, die vorher gar nicht erkannt wurden, kommen jetzt an), Stimmgerät aktualisiert laufend statt nur beim Anschlag. Gemessen mit simuliertem Mikrofon: Anzeige folgt einer Saite ca. 3,5 s statt ca. 0,3 s; keine Fehlerkennungen bei reinem Rauschen. Wunsch von opkp.
 - 21.12.2026 nachts: Version 2.1: Rhythmus-Trainer, Tagestraining, Aufnehmen & anhören, Üben-Seite neu gegliedert. Danach: Griffbrett-Karte, Akkord-Detektor, iPhone-Feinschliff (Ton nach Sperrbildschirm fortsetzen, Mikrofon neu verbinden).
+- 21.12.2026 vormittags: Version 2.3: Erkennung empfindlicher (leise Töne und Akkorde, die vorher gar nicht erkannt wurden, kommen jetzt an), Stimmgerät aktualisiert laufend statt nur beim Anschlag. Gemessen mit simuliertem Mikrofon: Anzeige folgt einer Saite ca. 3,5 s statt ca. 0,3 s; keine Fehlerkennungen bei reinem Rauschen. Wunsch von opkp.
+- 21.12.2026 vormittags: Version 2.4: Anschlag wie im Original für jedes Lied (alle 13 Lieder neu hinterlegt, mit leichterer Variante und Alternative, Danny Boy und Greensleeves mit eigenem Refrain-Muster), Muster-Datenbank für ca. 18 bekannte Lieder, Lied per Screenshots hinzufügen (lokale Texterkennung, auch Dark Mode, Deutsch, mehrere Bilder, Tabs), Muster-Editor mit Vorspielen, Tabs aus Liedern mit Griffbrett üben. Wunsch von opkp.
