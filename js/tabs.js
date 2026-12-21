@@ -76,11 +76,14 @@ window.Tabs = (function () {
     return { events: ev, total: t, bars };
   }
 
-  /* ASCII-Tab (e|---0---) → Ereignisse. stepBeats = Dauer eines typischen Abstands. */
-  const LINE_RE = /^\s*([eEBGDAbgdaHh]?)\s*[|:]?(.*[-–].*)$/;
-  function isTabRow(l) { return /[-–]{2,}/.test(l) && /[|]/.test(l) && !/[a-zA-Z]{4,}/.test(l.replace(/^\s*[a-zA-Z]{1,2}/, '')); }
+  /* ASCII-Tab (e|---0---) → Ereignisse.
+     stepBeats = Dauer des häufigsten Abstands zwischen zwei Tönen (0.5 = Achtel, 0.25 = Sechzehntel).
+     Taktstriche zählen als Takte: Jeder Takt bekommt eine ganze Zahl von Schritten. So holpert der Rhythmus
+     an den Taktstrichen nicht, auch wenn vor oder nach dem Strich ein Füllstrich steht (z. B. |-0-1-2-3-|). */
+  // Tab-Zeile: Taktstrich, mindestens drei Striche (auch einzeln, z. B. e|0-2-3-5-|) und keine Wörter
+  function isTabRow(l) { return /[|]/.test(l) && (l.match(/[-–]/g) || []).length >= 3 && !/[a-zA-Z]{4,}/.test(l.replace(/^\s*[a-zA-Z]{1,2}/, '')); }
   function parseAscii(text, stepBeats = 0.5) {
-    const rows = text.replace(/\r/g, '').split('\n');
+    const rows = String(text || '').replace(/\r/g, '').split('\n');
     const blocks = [];
     for (let i = 0; i < rows.length; i++) {
       if (!isTabRow(rows[i])) continue;
@@ -89,18 +92,16 @@ window.Tabs = (function () {
       i--;
       if (blk.length === 6) blocks.push(blk);
     }
-    const ev = [];
-    const bars = [];
-    let col0 = 0;
-    const colsUsed = [];
+    // 1) In Takte (Segmente zwischen Taktstrichen) zerlegen; Spalten ohne Taktstriche zählen
+    const segs = [];
     blocks.forEach(blk => {
-      // Präfix bis zum ersten "|" entfernen
       const lines = blk.map(l => { const k = l.indexOf('|'); return (k >= 0 && k < 4 ? l.slice(k + 1) : l.replace(/^\s*[a-zA-Z]?\s*/, '')).replace(/–/g, '-'); });
       const L = Math.max(...lines.map(l => l.length));
-      let eff = 0; // Spalte ohne Taktstriche
+      let seg = { w: 0, cols: [] };
+      const close = () => { if (seg.w > 0) segs.push(seg); seg = { w: 0, cols: [] }; };
       for (let c = 0; c < L; c++) {
         const chars = lines.map(l => l[c] || '-');
-        if (chars.every(ch => ch === '|' || ch === ' ')) { if (chars.some(ch => ch === '|')) bars.push(col0 + eff); continue; }
+        if (chars.every(ch => ch === '|' || ch === ' ')) { if (chars.some(ch => ch === '|')) close(); continue; }
         const notes = [];
         lines.forEach((l, r) => {
           const ch = l[c];
@@ -110,22 +111,79 @@ window.Tabs = (function () {
             notes.push({ s: r + 1, f: +f });
           }
         });
-        if (notes.length) { ev.push({ col: col0 + eff, notes }); colsUsed.push(col0 + eff); }
-        eff++;
+        if (notes.length) seg.cols.push({ c: seg.w, notes });
+        seg.w++;
       }
-      col0 += eff;
+      close();
     });
-    if (!ev.length) return { events: [], total: 0, bars: [] };
-    // häufigster Abstand = ein Raster-Schritt
+    // leere Takte am Anfang und Ende weglassen
+    while (segs.length && !segs[0].cols.length) segs.shift();
+    while (segs.length && !segs[segs.length - 1].cols.length) segs.pop();
+    if (!segs.length) return { events: [], total: 0, bars: [], segSteps: [] };
+    // 2) Raster: häufigster Abstand zwischen zwei Tönen innerhalb eines Taktes
     const gaps = {};
-    for (let i = 1; i < ev.length; i++) { const g = ev[i].col - ev[i - 1].col; if (g > 0) gaps[g] = (gaps[g] || 0) + 1; }
-    const unitCols = +Object.entries(gaps).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] || 1;
-    const scale = stepBeats / unitCols;
-    const first = ev[0].col;
-    const events = ev.map((e, i) => ({ start: (e.col - first) * scale, notes: e.notes }));
-    events.forEach((e, i) => { e.dur = i + 1 < events.length ? events[i + 1].start - e.start : stepBeats * 2; });
-    const total = events[events.length - 1].start + events[events.length - 1].dur;
-    return { events, total, bars: [...new Set(bars)].map(b => (b - first) * scale).filter(b => b >= 0 && b <= total) };
+    segs.forEach(sg => { for (let i = 1; i < sg.cols.length; i++) { const g = sg.cols[i].c - sg.cols[i - 1].c; gaps[g] = (gaps[g] || 0) + 1; } });
+    if (!Object.keys(gaps).length) { // höchstens ein Ton pro Takt: Abstände über die Taktstriche hinweg
+      let off = 0, prev = null;
+      segs.forEach(sg => { sg.cols.forEach(cl => { const g = off + cl.c - (prev === null ? off + cl.c : prev); if (g > 0) gaps[g] = (gaps[g] || 0) + 1; prev = off + cl.c; }); off += sg.w; });
+    }
+    const unit = +(Object.entries(gaps).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] || [1])[0] || 1;
+    // Versatz: Töne stehen meist auf Spalte phase + k·unit (z. B. 1 bei |-0-1-2-|)
+    const ph = {};
+    segs.forEach(sg => sg.cols.forEach(cl => { const m = cl.c % unit; ph[m] = (ph[m] || 0) + 1; }));
+    const phase = +Object.entries(ph).sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+    // 3) Zeiten: jeder Takt eine ganze Zahl von Schritten
+    const ev = [], bars = [], segSteps = [];
+    let t = 0;
+    segs.forEach(sg => {
+      bars.push(t * stepBeats);
+      let lastU = -1;
+      sg.cols.forEach(cl => {
+        const u = Math.max(0, (cl.c - phase) / unit);
+        const prev = ev[ev.length - 1];
+        const start = (t + u) * stepBeats;
+        if (prev && Math.abs(prev.start - start) < 1e-6) prev.notes.push(...cl.notes.filter(n => !prev.notes.some(p => p.s === n.s)));
+        else ev.push({ start, notes: cl.notes });
+        lastU = u;
+      });
+      const n = Math.max(1, Math.floor((sg.w - phase) / unit + 0.3), Math.floor(lastU) + 1);
+      segSteps.push(n);
+      t += n;
+    });
+    const total = t * stepBeats;
+    ev.forEach((e, i) => { e.dur = (i + 1 < ev.length ? ev[i + 1].start : total) - e.start; });
+    return { events: ev, total, bars, segSteps, unitCols: unit };
+  }
+
+  /* Takte als [Anfang, Ende] in Schlägen: aus den Taktstrichen der Tab, sonst nach Taktart.
+     Sehr lange Abschnitte (Tab ohne Taktstriche) werden in Takte der Taktart geteilt. */
+  function barBounds(r, bpb) {
+    const total = r.total;
+    let starts = (r.bars || []).filter(b => b > -1e-6 && b < total - 1e-6).sort((a, b) => a - b);
+    if (!starts.length || starts[0] > 1e-6) starts.unshift(0);
+    starts = starts.filter((b, i) => i === 0 || b - starts[i - 1] > 0.24);
+    const out = [];
+    starts.forEach((b, i) => {
+      const e = i + 1 < starts.length ? starts[i + 1] : total;
+      if (e - b > 2 * bpb + 0.01) { for (let x = b; x < e - 1e-6; x += bpb) out.push([x, Math.min(e, x + bpb)]); }
+      else out.push([b, e]);
+    });
+    return out;
+  }
+
+  /* Notenwert eines Schritts aus der Taktlänge erraten: 16 Schritte pro 4/4-Takt = Sechzehntel usw.
+     Gibt null zurück, wenn die Tab keine eindeutigen Takte hat. */
+  function guessStep(r, bpb) {
+    const ss = (r.segSteps || []).slice();
+    if (ss.length > 2) { ss.pop(); }               // letzter Takt ist oft unvollständig
+    if (ss.length < 2) return null;
+    const cnt = {};
+    ss.forEach(n => { cnt[n] = (cnt[n] || 0) + 1; });
+    const [n, c] = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    if (c < ss.length * 0.6) return null;
+    const step = bpb / +n;
+    const ok = [0.25, 0.5, 1, 1 / 3, 1 / 6].find(x => Math.abs(x - step) < 1e-6);
+    return ok ? { step: ok, perBar: +n } : null;
   }
 
   function load(piece) {
@@ -136,33 +194,32 @@ window.Tabs = (function () {
     return r;
   }
 
-  /* Ereignisse als Text-Tab (für die Übersicht) */
+  /* Ereignisse als Text-Tab (für die Übersicht), Takte wie in der Tab */
   function toAscii(r, bpb, perLine = 2) {
     if (r.maxFret === undefined) r.maxFret = Math.max(0, ...r.events.flatMap(e => e.notes.map(n => n.f)));
-    const step = Math.min(...r.events.map(e => e.dur).filter(d => d > 0), 0.5);
+    const step = Math.min(...r.events.map(e => e.dur).filter(d => d > 1e-6), 0.5);
     const cell = r.maxFret >= 10 ? 3 : 2;
     const names = [1, 2, 3, 4, 5, 6].map(s => Music.stringLabel(6 - s).padEnd(1));
-    const barLen = bpb;
-    const nBars = Math.ceil(r.total / barLen - 1e-6);
+    const bounds = barBounds(r, bpb);
     const lines = [];
-    for (let b0 = 0; b0 < nBars; b0 += perLine) {
+    for (let b0 = 0; b0 < bounds.length; b0 += perLine) {
       const rows = names.map(n => n + '|');
-      for (let b = b0; b < Math.min(nBars, b0 + perLine); b++) {
-        const cells = Math.round(barLen / step);
+      bounds.slice(b0, b0 + perLine).forEach(([x0, x1]) => {
+        const cells = Math.max(1, Math.round((x1 - x0) / step));
         for (let k = 0; k < cells; k++) {
-          const t = b * barLen + k * step;
-          const e = r.events.find(e => Math.abs(e.start - t) < step / 2);
+          const t = x0 + k * step;
+          const e = r.events.find(e => e.start >= t - step / 2 && e.start < t + step / 2);
           for (let s = 1; s <= 6; s++) {
             const n = e && e.notes.find(n => n.s === s);
             rows[s - 1] += n ? String(n.f).padEnd(cell, '-') : '-'.repeat(cell);
           }
         }
         for (let s = 0; s < 6; s++) rows[s] += '|';
-      }
+      });
       lines.push(rows.join('\n'));
     }
     return lines.join('\n\n');
   }
 
-  return { load, parseAscii, parseCompact, toAscii, midiOf };
+  return { load, parseAscii, parseCompact, toAscii, barBounds, guessStep, midiOf };
 })();

@@ -1,33 +1,105 @@
 /* Audio: Mikrofon, Tonerkennung (YIN), Akkorderkennung (Chroma), Gitarrenklang, Metronom.
    Alles läuft lokal im Browser über die Web Audio API. */
 window.AudioEngine = (function () {
-  let ctx = null;
+  let ctx = null, gen = 0;
   let micStream = null, micSource = null, hpFilter = null, lpFilter = null, pitchAn = null, onsetAn = null, chromaAn = null;
-  let timeBuf = null, onsetBuf = null, freqBuf = null;
+  let timeBuf = null, onsetBuf = null, freqBuf = null, micPending = null;
   const pluckCache = new Map();
+  const wait = ms => new Promise(r => setTimeout(r, ms));
 
+  function build() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC({ latencyHint: 'interactive' });
+    gen++;
+    hb.p = 0; hb.stuck = 0; hb.okAt = 0;
+  }
   function ensure() {
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      ctx = new AC({ latencyHint: 'interactive' });
-    }
-    if (ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+    if (!ctx || ctx.state === 'closed') build();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
     return ctx;
   }
-  // iOS unterbricht den Ton z. B. nach dem Sperren des Bildschirms: bei der nächsten Berührung fortsetzen
-  ['pointerdown', 'touchend', 'keydown'].forEach(ev => window.addEventListener(ev, () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }, { passive: true }));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); });
+
+  /* ---------- Selbstheilung (vor allem iPhone) ----------
+     iOS lässt den Audio-Kontext nach einem App-Wechsel (z. B. Tab kopieren und zurück) manchmal hängen:
+     Er meldet "interrupted" oder sogar "running", aber seine Uhr steht. Dann spielt nichts mehr, bis man
+     die App neu startet. Die App prüft deshalb zweimal pro Sekunde, ob die Uhr läuft, und baut den Kontext
+     beim nächsten Antippen neu auf (innerhalb der Berührung, sonst erlaubt iOS den Ton nicht). */
+  const hb = { t: 0, p: 0, stuck: 0, okAt: 0 };
+  function sample() {
+    if (!ctx || document.hidden || ctx.state !== 'running') { hb.p = 0; hb.stuck = 0; return; }
+    const p = performance.now(), t = ctx.currentTime;
+    if (hb.p) {
+      if (p - hb.p < 250) return;
+      if (t - hb.t < (p - hb.p) / 1000 * 0.25) hb.stuck++;
+      else { hb.stuck = 0; hb.okAt = p; }
+    }
+    hb.p = p; hb.t = t;
+  }
+  setInterval(sample, 500);
+  function stuck() { return !!ctx && (ctx.state === 'interrupted' || hb.stuck >= 2); }
+  // Neuen Kontext bauen; ein laufendes Mikrofon wird an den neuen Kontext angeschlossen
+  function rebuild() {
+    const old = ctx;
+    const stream = micStream && micStream.getAudioTracks().some(t => t.readyState === 'live') ? micStream : null;
+    micSource = null; hpFilter = null; lpFilter = null; pitchAn = null; onsetAn = null; chromaAn = null;
+    pluckCache.clear(); noiseBuf = null;
+    if (old) { try { old.close().catch(() => {}); } catch (e) {} }
+    build();
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    if (stream) attachMic(stream);
+    else if (micStream) stopMic();
+  }
+  function heal() {
+    if (!ctx) return;
+    if (ctx.state === 'closed' || stuck()) rebuild();
+    else if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  }
+  // Läuft die Uhr wirklich weiter?
+  function ticking(ms = 150) {
+    const c = ctx, t0 = c.currentTime;
+    return wait(ms).then(() => c === ctx && c.state === 'running' && c.currentTime > t0);
+  }
+  /* Vor dem Abspielen aufrufen (await): stellt sicher, dass der Ton läuft, und repariert einen hängenden
+     Kontext (anhalten + fortsetzen, sonst neu aufbauen). Gibt false zurück, wenn es nicht klappt. */
+  async function ready() {
+    ensure();
+    if (ctx.state === 'running' && hb.okAt && performance.now() - hb.okAt < 1200 && !hb.stuck) return true;
+    if (ctx.state !== 'running') await Promise.race([ctx.resume().catch(() => {}), wait(500)]);
+    if (await ticking()) return true;
+    try { await Promise.race([ctx.suspend(), wait(300)]); await Promise.race([ctx.resume(), wait(400)]); } catch (e) {}
+    if (await ticking()) return true;
+    rebuild();
+    await Promise.race([ctx.resume().catch(() => {}), wait(500)]);
+    return ticking();
+  }
+  // Bei jeder Berührung: hängenden Kontext reparieren bzw. fortsetzen (capture: vor den Knöpfen der Seite)
+  ['touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, heal, { passive: true, capture: true }));
+  window.addEventListener('pointerdown', () => { if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {}); }, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    hb.p = 0; hb.stuck = 0;
+    if (!document.hidden && ctx && ctx.state !== 'running' && ctx.state !== 'closed') ctx.resume().catch(() => {});
+  });
 
   async function startMic() {
     ensure();
     if (micActive()) return true;
+    if (micPending) return micPending;   // zweimal schnell getippt: nur eine Anfrage
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       throw new Error('Dein Browser erlaubt hier keinen Mikrofonzugriff. Öffne die App über https:// oder localhost.');
     }
-    micStream = await navigator.mediaDevices.getUserMedia({
+    micPending = navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-    });
-    micSource = ctx.createMediaStreamSource(micStream);
+    }).then(stream => {
+      stream.getAudioTracks().forEach(t => t.addEventListener('ended', () => { if (micStream === stream) stopMic(); }));
+      ensure();
+      attachMic(stream);
+      return true;
+    }).finally(() => { micPending = null; });
+    return micPending;
+  }
+  function attachMic(stream) {
+    micStream = stream;
+    micSource = ctx.createMediaStreamSource(stream);
     // Hochpass gegen Rumpeln, Trittschall und Gleichanteil (tiefster Gitarrenton Drop C ≈ 65 Hz)
     hpFilter = ctx.createBiquadFilter();
     hpFilter.type = 'highpass'; hpFilter.frequency.value = 45; hpFilter.Q.value = 0.6;
@@ -49,7 +121,6 @@ window.AudioEngine = (function () {
     timeBuf = new Float32Array(pitchAn.fftSize);
     onsetBuf = new Float32Array(onsetAn.fftSize);
     freqBuf = new Float32Array(chromaAn.frequencyBinCount);
-    return true;
   }
   function stopMic() {
     if (micStream) micStream.getTracks().forEach(t => t.stop());
@@ -59,7 +130,7 @@ window.AudioEngine = (function () {
   // Mikrofon gilt nur als aktiv, solange die Spur wirklich läuft (iOS beendet sie z. B. im Hintergrund)
   function micActive() {
     if (micStream && !micStream.getAudioTracks().some(t => t.readyState === 'live')) stopMic();
-    return !!micStream;
+    return !!micStream && !!pitchAn;
   }
 
   /* ---------- Pegel & Rauschboden ----------
@@ -387,15 +458,15 @@ window.AudioEngine = (function () {
      onSchedule(tick, time) wird vorab aufgerufen (für Klänge), onBeat(tick, time) genau im Moment (für die Anzeige).
      Ein "tick" ist eine Unterteilung (subdiv pro Schlag, z. B. 2 = Achtel). */
   function createClock({ bpm, beatsPerBar = 4, subdiv = 1, onBeat, onSchedule, clicks = true }) {
-    ensure();
-    let next = ctx.currentTime + 0.12, tick = 0, timer = null, running = false;
+    const c = ensure();   // fest an diesen Kontext gebunden (wird er neu aufgebaut, bleibt die Uhr stehen und der Player startet neu)
+    let next = c.currentTime + 0.12, tick = 0, timer = null, running = false;
     const startTime = next;
     function run() {
-      while (next < ctx.currentTime + 0.12) {
+      while (next < c.currentTime + 0.12) {
         const k = tick, t = next;
         if (clicks && k % subdiv === 0) click(t, (k / subdiv) % beatsPerBar === 0);
         if (onSchedule) onSchedule(k, t);
-        const delay = Math.max(0, (t - ctx.currentTime) * 1000);
+        const delay = Math.max(0, (t - c.currentTime) * 1000);
         setTimeout(() => { if (running && onBeat) onBeat(k, t); }, delay);
         tick++;
         next += 60 / clock.bpm / subdiv;
@@ -406,7 +477,8 @@ window.AudioEngine = (function () {
       start() { running = true; run(); timer = setInterval(run, 25); return clock; },
       stop() { running = false; clearInterval(timer); },
       get running() { return running; },
-      now() { return ctx.currentTime; },
+      now() { return c.currentTime; },
+      get alive() { return c === ctx; },
     };
     return clock;
   }
@@ -438,5 +510,5 @@ window.AudioEngine = (function () {
     return out;
   }
 
-  return { ensure, startMic, stopMic, micActive, detectPitch, pitchFilter, gate, levels, chroma, matchChord, chordScore, playMidi, strum, strumAt, createClock, click, resetOnsets, pollOnsets, get ctx() { return ctx; }, get stream() { return micStream; } };
+  return { ensure, ready, heal, startMic, stopMic, micActive, detectPitch, pitchFilter, gate, levels, chroma, matchChord, chordScore, playMidi, strum, strumAt, createClock, click, resetOnsets, pollOnsets, get ctx() { return ctx; }, get stream() { return micStream; }, get gen() { return gen; } };
 })();

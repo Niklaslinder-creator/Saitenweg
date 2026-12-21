@@ -782,9 +782,12 @@ Views.songEdit = function (el, params) {
     const tabs = parsed.sections.reduce((n, sec) => n + sec.lines.filter(l => l.tab).length, 0);
     let html = '';
     if (!chords.length && tabs) {
+      // Notenwert eines Schritts an der Taktlänge erkennen (16 Schritte im 4/4-Takt = Sechzehntel)
+      const g = Tabs.guessStep(Tabs.parseAscii(tabAscii(), 0.5), bpbNow());
       html = `<div class="card" style="margin-top:12px"><b>Das ist eine Tab ohne Akkorde</b>
-        <p class="small" style="margin:6px 0 10px">Speichere sie als Fingerpicking-Stück. Dann zeigt dir die App auf dem Griffbrett, welche Saite und welcher Bund dran ist, und hört über das Mikrofon mit.</p>
-        <div class="row" style="gap:12px"><div class="grow"><label class="small muted">Ein Schritt ist</label><select class="inp" id="tStep"><option value="0.25">1/16</option><option value="0.5" selected>1/8</option><option value="1">1/4</option></select></div></div>
+        <p class="small" style="margin:6px 0 10px">Speichere sie als Fingerpicking-Stück. Dann zeigt dir die App auf dem Griffbrett, welche Saite und welcher Bund dran ist, hört über das Mikrofon mit und zerlegt die Tab in Bausteine zum Üben.</p>
+        <div class="row" style="gap:12px"><div class="grow"><label class="small muted">Ein Schritt ist</label><select class="inp" id="tStep">${stepOptions(g ? g.step : 0.5)}</select></div></div>
+        ${g ? `<p class="small muted" style="margin:-4px 0 10px">Erkannt: ${g.perBar} Schritte pro Takt, also ${stepWord(g.step)}.</p>` : ''}
         <button class="btn primary block" id="eTabSave">${ICON.note} Als Fingerpicking-Tab speichern</button></div>`;
     } else if (!chords.length) {
       html = nLines ? '<p class="small" style="color:var(--warn)">Ich habe noch keine Akkorde gefunden. Akkorde müssen in einer eigenen Zeile über dem Text stehen oder in [eckigen Klammern] im Text.</p>' : '';
@@ -800,13 +803,14 @@ Views.songEdit = function (el, params) {
     const ts = $('#eTabSave');
     if (ts) ts.onclick = saveAsTab;
   }
+  function tabAscii() { return parsed.sections.flatMap(sec => sec.lines.filter(l => l.tab).map(l => l.tab)).join('\n\n'); }
   function saveAsTab() {
-    const ascii = parsed.sections.flatMap(sec => sec.lines.filter(l => l.tab).map(l => l.tab)).join('\n\n');
+    const ascii = tabAscii();
     const step = +($('#tStep') || { value: 0.5 }).value;
     const r = Tabs.parseAscii(ascii, step);
     if (!r.events.length) { UI.toast('In der Tab habe ich keine Töne gefunden'); return; }
     const t = { id: 'tab-' + Date.now().toString(36), custom: true, title: $('#eTitle').value.trim() || 'Meine Tab', artist: $('#eArtist').value.trim() || 'Eigene Tab', level: 2,
-      bpm: Math.max(30, Math.min(200, +$('#eBpm').value || 70)), bpb: Math.min(6, Math.max(3, bpbNow())), step, ascii, color: '#7a5c8c' };
+      bpm: Math.max(20, Math.min(320, +$('#eBpm').value || 90)), bpb: Math.min(6, Math.max(3, bpbNow())), step, ascii, color: '#7a5c8c' };
     Store.s.myTabs = Store.s.myTabs || [];
     Store.s.myTabs.unshift(t); Store.save();
     UI.toast('Als Tab gespeichert');
@@ -912,5 +916,6 @@ Views.songEdit = function (el, params) {
       location.hash = '#/songs';
     };
   }
-  return () => { if (edMain) edMain.stop(); if (edRef) edRef.stop(); };
+  // Texterkennung beim Verlassen freigeben (braucht sonst dauerhaft viel Speicher, auf dem iPhone spürbar)
+  return () => { if (edMain) edMain.stop(); if (edRef) edRef.stop(); if (window.OCR) OCR.release(); };
 };
