@@ -98,10 +98,13 @@ Views.tuner = function (el) {
   /* ---------- Messung & Anzeige ----------
      Jedes Bild (60/s) wird gemessen. Die Werte werden über einen Median der letzten Messungen
      und eine weiche Glättung beruhigt, damit die Nadel ruhig, aber ohne Verzögerung mitläuft. */
-  const R = { target: -1, sIdx: -1, cents: 0, f: 0, lastSeen: 0, hist: [], cand: -1, candN: 0, ok: false, lastText: 0 };
+  const R = { target: -1, sIdx: -1, cents: 0, f: 0, lastSeen: 0, cand: -1, candN: 0, ok: false, lastText: 0, lastRms: 0, attackUntil: 0 };
+  // Nachführ-Filter: schätzt Tonhöhe und Drehgeschwindigkeit, damit die Nadel dem Wirbel ohne Nachhinken und ohne Sprünge folgt
+  const KF = AudioEngine.pitchFilter({ accel: 400, tau: 0.3 });
   const trace = [];
   function resetReading() {
-    Object.assign(R, { target: -1, sIdx: -1, cents: 0, f: 0, lastSeen: 0, hist: [], cand: -1, candN: 0, ok: false });
+    Object.assign(R, { target: -1, sIdx: -1, cents: 0, f: 0, lastSeen: 0, cand: -1, candN: 0, ok: false });
+    KF.reset();
     trace.length = 0; inTuneSince = 0;
     const n = el.querySelector('#tNote');
     if (n) { n.textContent = '–'; n.classList.remove('in-tune'); el.querySelector('#tHz').textContent = 'Spiel eine Saite an'; el.querySelector('#tHint').textContent = ''; }
@@ -114,8 +117,9 @@ Views.tuner = function (el) {
     const a4 = Store.s.settings.a4;
     let mf = 69 + 12 * Math.log2(p.freq / a4);
     const recent = R.target >= 0 && now - R.lastSeen < 450;
+    const cont = R.target >= 0 && now - R.lastSeen < 2000;   // gleiche Saite, nur kurz neu angeschlagen
     // Springt die Erkennung beim Ausklingen eine Oktave, bleibt sie bei der gleichen Saite
-    if (mode === 'guitar' && recent && Math.abs(mf - R.target) > 6) for (const o of [-12, 12]) if (Math.abs(mf + o - R.target) < 0.8) { mf += o; break; }
+    if (mode === 'guitar' && cont && Math.abs(mf - R.target) > 6) for (const o of [-12, 12]) if (Math.abs(mf + o - R.target) < 0.8) { mf += o; break; }
     let target, sIdx = -1;
     if (mode === 'guitar') {
       const open = Music.OPEN_STRINGS;
@@ -135,20 +139,17 @@ Views.tuner = function (el) {
     } else {
       target = recent && Math.abs(mf - R.target) < 0.62 ? R.target : Math.round(mf);
     }
-    if (target !== R.target || sIdx !== R.sIdx) { R.hist.length = 0; R.target = target; R.sIdx = sIdx; R.fresh = true; R.lastText = 0; }
-    R.hist.push(mf);
-    if (R.hist.length > 5) R.hist.shift();
-    const med = R.hist.slice().sort((a, b) => a - b)[Math.floor(R.hist.length / 2)];
-    const c = (med - target) * 100;
-    if (R.fresh || !recent) { R.cents = c; R.fresh = false; }
-    else {
-      // leise, ausklingende Töne ruhiger glätten; große Sprünge schnell übernehmen
-      // je leiser (näher am Rauschen), desto vorsichtiger: verrauschte Werte wackeln sonst
-      const snr = p.rms / Math.max(1e-5, p.floor);
-      const w = Math.max(0.08, Math.min(1, (snr - 2) / 6));
-      const a = (Math.abs(c - R.cents) > 25 ? 0.5 : 0.25) * w;
-      R.cents += (c - R.cents) * a;
-    }
+    const z = mf * 100;
+    // Neu anfangen nur bei anderer Saite, langer Pause oder großem Sprung; sonst läuft die Anzeige nahtlos weiter
+    if (!cont || sIdx !== R.sIdx || (KF.ready && Math.abs(z - KF.value) > 60)) KF.reset();
+    if (target !== R.target || sIdx !== R.sIdx) { R.target = target; R.sIdx = sIdx; R.lastText = 0; }
+    // Wie verlässlich ist diese Messung? Nah am Rauschen und direkt nach dem Anschlag (Ton ist kurz zu hoch) weniger
+    const snr = p.rms / Math.max(1e-5, p.floor);
+    // (Werte mit simuliertem Nachstimmen abgestimmt: ruhig, ohne Überschwingen, ca. 0,15 s Verzögerung)
+    let sigma = 3 * (1 + 30 / Math.pow(Math.max(0.5, snr - 2), 2)) + (1 - p.clarity) * 20;
+    if (now < R.attackUntil) sigma = Math.max(6, sigma * 10);
+    KF.update(z, sigma, now);
+    R.cents = KF.value - target * 100;
     R.f = a4 * Math.pow(2, (target + R.cents / 100 - 69) / 12);
     R.lastSeen = now;
     trace.push({ t: now, c: R.cents });
@@ -249,12 +250,15 @@ Views.tuner = function (el) {
 
   function loop() {
     raf = requestAnimationFrame(loop);
-    const p = AudioEngine.detectPitch();
+    // langes Messfenster: ruhigere Werte, wichtig beim Nachstimmen während die Saite ausklingt
+    const p = AudioEngine.detectPitch({ long: true });
     if (!p) return;
     const now = performance.now();
     updateMeter(p);
+    // neuer Anschlag? (Pegel springt hoch) -> die ersten Messungen danach vorsichtig behandeln
+    if (p.rms > p.gate && p.rms > R.lastRms * 1.35) R.attackUntil = now + 500;
+    R.lastRms = R.lastRms * 0.7 + p.rms * 0.3;
     if (p.freq && (p.clarity >= 0.7 || (p.held && p.clarity >= 0.5))) onPitch(p, now);
-    else if (now - R.lastSeen > 160) R.hist.length = 0;
     render(now);
   }
 
