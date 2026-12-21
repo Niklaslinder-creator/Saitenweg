@@ -709,7 +709,7 @@ Views.songEdit = function (el, params) {
     ${existing ? '<div class="spacer"></div><button class="btn ghost block" id="eDel" style="color:var(--bad)">Lied löschen</button>' : ''}
   `;
   const $ = q => el.querySelector(q);
-  let parsed = null, touchedCapo = !!existing, touchedBpm = !!existing, touchedBpb = !!existing, undoText = null;
+  let parsed = null, touchedCapo = !!existing, touchedBpm = !!existing, touchedBpb = !!existing, undoText = null, fromImage = false;
   let edMain = null, edRef = null;
   $('#eCapo').oninput = () => { touchedCapo = true; };
   $('#eBpm').oninput = () => { touchedBpm = true; };
@@ -723,6 +723,7 @@ Views.songEdit = function (el, params) {
     const chords = parsed ? Object.keys(Sheet.chordCounts(parsed)).slice(0, 4) : ['G', 'C'];
     const info = $('#rhyInfo');
     if (rhy.known) info.innerHTML = `<span class="badge easy">Bekanntes Lied</span> Muster wie im Original von <b>${esc(rhy.known.t)}</b> (${esc(rhy.known.a)}) eingetragen${rhy.known.bpm ? `, Tempo ${rhy.known.bpm} BPM` : ''}. Du kannst es anpassen.`;
+    else if (rhy.src === 'Vom Screenshot') info.innerHTML = `<span class="badge easy">Vom Screenshot</span> Das Strumming-Pattern stand auf deinem Bild und ist hier eingetragen${$('#eBpm').value ? `, Tempo ${esc($('#eBpm').value)} BPM` : ''}. Hör es dir mit „Anhören“ an.`;
     else if (rhy.src === 'Aus dem Chord-Sheet') info.innerHTML = '<span class="badge easy">Gefunden</span> Das Muster stand im eingefügten Text.';
     else if (rhy.main) info.innerHTML = '<span class="muted">Dein Original-Muster für dieses Lied.</span>';
     else info.innerHTML = '<span class="muted">Hör dir das Original an (z. B. über den YouTube-Link) und tipp das Muster ein, schreib es (z. B. „D DU UDU“) oder spiel es mit „Vorspielen“ vor. Ohne Angabe schlägt die App ein passendes Muster vor.</span>';
@@ -770,7 +771,7 @@ Views.songEdit = function (el, params) {
       const ref = Object.entries(parsed.strum.parts).find(([k]) => /refrain|chorus/i.test(k));
       const refP = ref ? Strum.fromText(ref[1], bpbNow()) : null;
       if (main || refP) {
-        rhy.main = main || refP; rhy.refrain = main && refP ? refP : ''; rhy.src = 'Aus dem Chord-Sheet'; rhy.touched = true;
+        rhy.main = main || refP; rhy.refrain = main && refP ? refP : ''; rhy.src = fromImage ? 'Vom Screenshot' : 'Aus dem Chord-Sheet'; rhy.touched = true; rhy.known = null; rhy.alts = [];
         $('#rhyRefSw').checked = !!rhy.refrain;
         renderRhythm();
       }
@@ -843,12 +844,22 @@ Views.songEdit = function (el, params) {
       const old = $('#eText').value;
       if (old.trim()) { undoText = old; $('#eUndo').classList.remove('hidden'); }
       $('#eText').value = res.text;
-      if (res.title && !$('#eTitle').value) $('#eTitle').value = res.title;
-      if (res.artist && !$('#eArtist').value) $('#eArtist').value = res.artist;
+      // Neues Bild: Angaben vom Bild haben Vorrang vor allem, was vorher eingetragen war
+      if (res.title && (!$('#eTitle').value || !existing)) $('#eTitle').value = res.title;
+      if (res.artist && (!$('#eArtist').value || !existing)) $('#eArtist').value = res.artist;
+      touchedCapo = touchedBpm = touchedBpb = false;
+      fromImage = !!res.strum;
+      if (fromImage) { rhy.touched = false; rhy.known = null; }
       preview();
+      fromImage = false;
       const nCh = Object.keys(Sheet.chordCounts(parsed)).length;
-      box.innerHTML = `<div class="ocrdone small" style="margin-top:12px"><b>Fertig!</b> ${files.length > 1 ? `${files.length} Bilder zusammengesetzt, ` : ''}${nCh} verschiedene Akkorde${res.tabs ? `, ${res.tabs} Tab${res.tabs > 1 ? 's' : ''}` : ''} erkannt.
-        Bitte kurz prüfen: Stehen die Akkorde über den richtigen Wörtern? Zeilen, die nicht zum Lied gehören (z. B. Menüs), einfach im Textfeld löschen.</div>`;
+      const got = [`${nCh} verschiedene Akkorde`];
+      if (parsed.capo) got.push(`Capo ${parsed.capo}`);
+      if (res.strum) got.push(`Strumming-Pattern${res.strum.n > 1 ? ` (${res.strum.n} Teile)` : ''}${res.strum.bpm ? ` und Tempo ${res.strum.bpm} BPM` : ''}`);
+      if (res.tabs) got.push(`${res.tabs} Tab${res.tabs > 1 ? 's' : ''}`);
+      const list = got.length > 1 ? got.slice(0, -1).join(', ') + ' und ' + got[got.length - 1] : got[0];
+      box.innerHTML = `<div class="ocrdone small" style="margin-top:12px"><b>Fertig!</b> ${files.length > 1 ? `${files.length} Bilder zusammengesetzt. ` : ''}Erkannt: ${list}.
+        Bitte kurz prüfen, ob die Akkorde über den richtigen Wörtern stehen. Zeilen, die nicht zum Lied gehören, kannst du im Textfeld einfach löschen.</div>`;
       $('#eText').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
       console.error(err);
