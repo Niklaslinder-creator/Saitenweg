@@ -43,10 +43,11 @@ window.Routine = (function () {
     else items.push({ id: 'melody', icon: 'ear', min: 3, title: 'Gehör', sub: 'Tonfolgen-Echo', link: '#/practice/echo' });
 
     // 6) Theorie: Thema mit dem schwächsten Ergebnis
-    const topics = ['notes', 'intervals', 'keys', 'chords', 'fretboard', 'ear'];
-    const tq = topics.sort((a, b) => ((s.quiz[a] || {}).best || 0) - ((s.quiz[b] || {}).best || 0) || rnd() - 0.5)[0];
-    const tNames = { notes: 'Noten lesen', intervals: 'Intervalle', keys: 'Tonarten & Stufen', chords: 'Akkordaufbau', fretboard: 'Griffbrett', ear: 'Gehörbildung' };
-    items.push({ id: 'theory', icon: 'book', min: 2, title: 'Theorie', sub: tNames[tq] + ' – 10 Fragen', link: '#/theory/' + tq });
+    // Wer ganz neu anfängt, bekommt nur die Grundkapitel, sonst kommen alle dran.
+    const start = ['notes', 'intervals', 'keys', 'chords', 'fretboard', 'ear'];
+    const topics = TOPICS.filter(t => t.id !== 'basics' && (skill > 0 || start.includes(t.id))).map(t => ({ t, best: (s.quiz[t.id] || {}).best || 0, r: rnd() }));
+    const tq = topics.sort((a, b) => a.best - b.best || a.r - b.r)[0].t;
+    items.push({ id: 'theory', icon: 'book', min: 2, title: 'Theorie', sub: tq.title + ' – 10 Fragen', link: '#/theory/' + tq.id });
 
     // 7) Lied: aktuelles Lied im Lernpfad, sonst eigenes oder zuletzt gespieltes, sonst passendes
     const stepSong = PATH.find(st => st.type === 'song' && !Path.done(st));

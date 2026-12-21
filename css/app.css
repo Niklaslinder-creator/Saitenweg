@@ -554,3 +554,26 @@ details.card[open] > summary::after { content: "▴"; }
   .stage.mix .chord-diagram.large .name { font-size: 26px; }
   .stage.mix .player-chord { padding: 4px 0; }
 }
+/* Theorie: Zählraster, Blues-Schema, Quintenzirkel, Hörbeispiele */
+.quiz-pic { display: flex; justify-content: center; margin-bottom: 14px; }
+.cgrid { display: grid; gap: 3px 4px; width: 100%; max-width: 360px; margin: 10px 0; text-align: center; }
+.cgrid .a { height: 34px; line-height: 34px; border-radius: 8px; background: var(--card2); color: var(--accent2); font-size: 20px; font-weight: 800; }
+.cgrid .c { font-size: 13px; font-weight: 700; color: var(--muted); }
+.bgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; width: 100%; max-width: 360px; margin: 10px 0; }
+.bgrid span { position: relative; padding: 15px 2px 9px; border-radius: 9px; background: var(--card2); text-align: center; font-weight: 800; font-size: 16px; }
+.bgrid i { position: absolute; top: 3px; left: 6px; font-style: normal; font-size: 10px; font-weight: 700; color: var(--muted); }
+.bgrid .q { background: var(--accent); color: var(--accent-ink); }
+.bgrid .q i { color: inherit; }
+.cofbox { display: flex; justify-content: center; margin: 10px 0; }
+svg.cof { width: 100%; max-width: 300px; height: auto; stroke: none; }
+.cof-o { fill: var(--card2); }
+.cof-i { fill: var(--card); }
+.cof-m { fill: var(--bg2); }
+.cof-l { stroke: var(--line); stroke-width: 1; }
+.cof-on { fill: var(--accent); }
+.cof-d { fill: var(--text); font-weight: 800; }
+.cof-t { fill: var(--muted); font-weight: 700; }
+.cof-q { fill: var(--accent-ink); font-weight: 800; }
+.exbtn { margin: 6px 4px 0 0; }
+.tabex { font-size: 14px; line-height: 1.5; background: var(--card2); padding: 10px 14px; border-radius: 10px; margin: 10px 0; overflow-x: auto; }
+.tabex.big { display: inline-block; font-size: 19px; text-align: left; margin-bottom: 0; }
