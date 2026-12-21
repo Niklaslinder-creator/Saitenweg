@@ -22,10 +22,24 @@ function songPrefs(song) {
   Store.s.songPrefs = Store.s.songPrefs || {};
   const p = Store.s.songPrefs[song.id] || {};
   return Object.assign({
-    rk: '', own: '', tempo: 100, bpc: song.bpb || 4, mic: true, accomp: false, autoscroll: 0,
+    rk: '', own: '', tempo: 100, bpc: song.bpb || 4, mic: true, accomp: false, autoscroll: 0, tabs: true,
   }, p, { v: Object.assign({ capo: song.capo || 0, transpose: 0, simple: false }, p.v || {}) });
 }
 function saveSongPrefs(song, prefs) { Store.s.songPrefs = Store.s.songPrefs || {}; Store.s.songPrefs[song.id] = prefs; Store.save(); }
+
+/* Zeitleiste eines Liedes in der gewählten Version: Akkorde und (wenn gewünscht) Tab-Teile hintereinander */
+const songTabId = (s, n) => `st_g${n}_${s.id}`;
+// Um wie viele Halbtöne die Bünde der Tab wandern, wenn Capo oder Tonart vom Original abweichen
+const tabShift = (s, v) => (s.capo || 0) + (v.transpose || 0) - (v.capo || 0);
+function songTimeline(s, prefs) {
+  const bpb = s.bpb || 4;
+  return Sheet.timeline(s, Sheet.mapper(s, prefs.v), s.sections ? prefs.bpc : bpb, {
+    tabs: prefs.tabs !== false, bpb, shift: tabShift(s, prefs.v),
+    // Notenwert: Überschreibung aus den Tab-Einstellungen, sonst automatisch
+    step: n => { const t = (Store.s.tabs || {})[songTabId(s, n)]; return (t && t.set && t.set.step) || 0; },
+  });
+}
+const tabTag = '<i class="tabtag">TAB</i>';
 
 /* Rhythmus-Varianten eines Liedes: Original (★), leichter, Alternativen, eigenes Muster */
 function rhythmOptions(s, prefs) {
@@ -171,7 +185,8 @@ Views.song = function (el, [id], ctx) {
   ctx.setTitle(s.title);
   const prefs = songPrefs(s);
   const bpb = s.bpb || 4;
-  let player = null, scrollRaf = 0;
+  let player = null, scrollRaf = 0, from = 0;
+  const groups = Sheet.tabGroups(s);
 
   const origCapo = s.capo || 0;
   const best = Sheet.bestCapo(s, false);
@@ -246,21 +261,58 @@ Views.song = function (el, [id], ctx) {
           <div class="seg" style="margin:0;width:auto">${[2, 4, 8].map(n => `<button data-bpc="${n}" class="${prefs.bpc === n ? 'on' : ''}" style="padding:7px 12px">${n}</button>`).join('')}</div></div>` : ''}
         <div class="setting"><div><b>Mikrofon-Wertung</b><div class="small muted">App prüft, ob du die Akkorde triffst</div></div><label class="switch"><input type="checkbox" id="mic" ${prefs.mic ? 'checked' : ''}><i></i></label></div>
         <div class="setting"><div><b>Begleitung</b><div class="small muted">App spielt das Anschlagmuster mit</div></div><label class="switch"><input type="checkbox" id="acc" ${prefs.accomp ? 'checked' : ''}><i></i></label></div>
+        ${groups.length ? `<div class="setting"><div><b>Tab-Teile mitspielen</b><div class="small muted">Riffs und Soli laufen im Lied mit und gehen direkt in die Akkorde über</div></div><label class="switch"><input type="checkbox" id="tabsOn" ${prefs.tabs !== false ? 'checked' : ''}><i></i></label></div>
+        <div class="setting${prefs.tabs === false ? ' hidden' : ''}" id="tabStepRow"><div><b>Tempo der Tab-Teile</b><div class="small muted">Klingen sie zu schnell oder zu langsam? Dann hier den Notenwert ändern</div></div>
+          <select class="inp" id="tabStep" style="width:auto;margin:0">${tabStepOptions()}</select></div>` : ''}
+        <div id="partsBox"></div>
         <div class="spacer"></div>
-        <a class="btn primary block" href="#/songs/${s.id}/play">${ICON.play} Los geht's</a>
+        <a class="btn primary block" id="goPlay" href="#/songs/${s.id}/play">${ICON.play} Los geht's</a>
       </div>
 
       <div class="row" style="margin:22px 0 10px"><h2 class="grow" style="margin:0">Text & Akkorde</h2>
         <button class="btn small ghost" id="asBtn">Auto-Scroll</button></div>
       <div class="card sheet2">
-        ${(() => { let tn = 0; return Sheet.sectionsOf(s).map((sec, si) => `<div class="sec">${sec.name ? `<div class="secname">${esc(sec.name)}</div>` : ''}${sec.lines.map((l, li) => l.tab
-          ? `<div class="tabwrap">${Sheet.lineHtml(l, map, si + '-' + li)}<a class="btn small ghost" href="#/picking/st_${tn++}_${s.id}">${ICON.play} Tab mit Griffbrett üben</a></div>`
-          : Sheet.lineHtml(l, map, si + '-' + li)).join('')}</div>`).join(''); })()}
+        ${sheetHtml(map)}
       </div>
       ${s.custom ? `<p class="small muted center">Liedtexte, die du einfügst, bleiben nur auf deinem Gerät.</p>` : ''}
     `;
     bind();
     updTempo();
+  }
+
+  // Text, Akkorde und Tabs. Zusammenhängende Tab-Zeilen bekommen einen gemeinsamen Übe-Knopf.
+  function sheetHtml(map) {
+    const lastRow = new Map(groups.map(g => [g.rows[g.rows.length - 1].i, g]));
+    const shift = tabShift(s, prefs.v);
+    let i0 = 0;
+    return Sheet.sectionsOf(s).map((sec, si) => {
+      const h = Sheet.sectionHtml(sec, map, si).map(({ html, li }) => {
+        const g = lastRow.get(i0 + li);
+        if (!g) return html;
+        return `<div class="tabwrap">${html}${shift ? `<p class="small muted" style="margin:0 0 6px">Die Tab steht hier wie im Original${origCapo ? ` (Capo ${origCapo})` : ''}. Beim Mitspielen rechnet die App die Bünde auf deine Version um (${shift > 0 ? '+' : '−'}${Math.abs(shift)}).</p>` : ''}<a class="btn small ghost" href="#/picking/${songTabId(s, g.n)}">${ICON.play} Tab einzeln mit Griffbrett üben</a></div>`;
+      }).join('');
+      i0 += sec.lines.length;
+      return `<div class="sec">${sec.name ? `<div class="secname">${esc(sec.name)}</div>` : ''}${h}</div>`;
+    }).join('');
+  }
+
+  /* ---- Ablauf: Teile des Liedes, antippen = ab dort mitspielen ---- */
+  function tabStepOptions() {
+    const own = [...new Set(groups.map(g => (((Store.s.tabs || {})[songTabId(s, g.n)] || {}).set || {}).step || 0))];
+    const v = own.length === 1 ? own[0] : -1;
+    return `${v === -1 ? '<option value="-1" selected>Verschieden</option>' : ''}<option value="0" ${v === 0 ? 'selected' : ''}>Automatisch</option>${stepOptions(v)}`;
+  }
+  function renderParts() {
+    const box = el.querySelector('#partsBox');
+    const list = Sheet.parts(songTimeline(s, prefs).events);
+    if (!list.some(p => p.from === from)) from = 0;
+    const cur = list.find(p => p.from === from);
+    box.innerHTML = list.length < 2 ? '' : `<div class="small muted" style="margin:12px 0 8px">Ablauf: Antippen, um ab dort zu spielen</div>
+      <div class="chips parts">${list.map(p => `<span class="chip small${p.tab ? ' tabpart' : ''}${p.from === from ? ' on' : ''}" data-from="${p.from}">${p.tab ? tabTag : ''}${esc(p.name)}</span>`).join('')}</div>`;
+    box.querySelectorAll('[data-from]').forEach(c => c.onclick = () => { from = +c.dataset.from; renderParts(); });
+    const go = el.querySelector('#goPlay');
+    go.href = `#/songs/${s.id}/play${from ? '?from=' + from : ''}`;
+    go.innerHTML = `${ICON.play} ${from && cur ? `Los ab ${esc(cur.name)}` : "Los geht's"}`;
   }
 
   /* ---- Anschlag ---- */
@@ -401,7 +453,24 @@ Views.song = function (el, [id], ctx) {
     el.querySelectorAll('[data-strum]').forEach(b => b.onclick = () => AudioEngine.strum(chordMidis(b.dataset.strum).map(m => m + prefs.v.capo)));
     bindRhythm();
     el.querySelector('#tempo').oninput = e => { prefs.tempo = +e.target.value; saveSongPrefs(s, prefs); updTempo(); if (player) player.bpm = Math.round((s.bpm || 90) * prefs.tempo / 100); };
-    el.querySelectorAll('[data-bpc]').forEach(b => b.onclick = () => { prefs.bpc = +b.dataset.bpc; saveSongPrefs(s, prefs); el.querySelectorAll('[data-bpc]').forEach(x => x.classList.toggle('on', x === b)); });
+    el.querySelectorAll('[data-bpc]').forEach(b => b.onclick = () => { prefs.bpc = +b.dataset.bpc; saveSongPrefs(s, prefs); el.querySelectorAll('[data-bpc]').forEach(x => x.classList.toggle('on', x === b)); renderParts(); });
+    const to = el.querySelector('#tabsOn');
+    if (to) {
+      to.onchange = () => { prefs.tabs = to.checked; saveSongPrefs(s, prefs); el.querySelector('#tabStepRow').classList.toggle('hidden', !to.checked); from = 0; renderParts(); };
+      el.querySelector('#tabStep').onchange = e => {
+        const v = +e.target.value;
+        if (v < 0) return;
+        Store.s.tabs = Store.s.tabs || {};
+        groups.forEach(g => {
+          const id = songTabId(s, g.n), t = Store.s.tabs[id] = Store.s.tabs[id] || { best: 0, plays: 0 };
+          t.set = Object.assign({}, t.set);
+          if (v) t.set.step = v; else delete t.set.step;
+        });
+        Store.save();
+        e.target.innerHTML = tabStepOptions();
+      };
+    }
+    renderParts();
     el.querySelector('#mic').onchange = e => { prefs.mic = e.target.checked; saveSongPrefs(s, prefs); };
     el.querySelector('#acc').onchange = e => { prefs.accomp = e.target.checked; saveSongPrefs(s, prefs); };
     el.querySelectorAll('.sheet2 .cc').forEach(b => b.onclick = () => {
@@ -454,7 +523,9 @@ Views.song = function (el, [id], ctx) {
   return () => { stopPlayer(); cancelAnimationFrame(scrollRaf); };
 };
 
-/* ---------- Mitspielen ---------- */
+/* ---------- Mitspielen ----------
+   Eine Zeitleiste für das ganze Lied: Akkord-Teile (Griffbild, Anschlagmuster, Akkord-Erkennung) und Tab-Teile
+   (Griffbrett, Tab-Linien, Ton-Erkennung) laufen in derselben Spur ohne Pause ineinander über. */
 Views.songPlay = function (el, [id], ctx) {
   const { esc } = UI;
   const s = findSong(id);
@@ -465,18 +536,67 @@ Views.songPlay = function (el, [id], ctx) {
   const bpm = Math.round((s.bpm || 90) * prefs.tempo / 100);
   const map = Sheet.mapper(s, prefs.v);
   const capo = prefs.v.capo || 0;
-  const { events, totalBeats, flat } = Sheet.timeline(s, map, s.sections ? prefs.bpc : bpb);
+  const { events, totalBeats, flat } = songTimeline(s, prefs);
   const rhythm = currentRhythm(s, prefs);
   const patFor = sec => Strum.partFor(rhythm, sec, bpb);
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
   const L = rhythm.parts.map(pt => pt.p.length / bpb).reduce((a, b) => a * b / gcd(a, b), 1); // Ticks pro Schlag
   const eventAt = sb => events.find(e => sb >= e.start - 1e-9 && sb < e.start + e.beats - 1e-9);
   const useMic = prefs.mic;
-  const PX = 46;
   let clock = null, raf = 0, finished = false;
-  const stats = events.map(() => ({ frames: 0, good: 0 }));
 
   if (!events.length) { el.innerHTML = '<div class="card center"><p>Dieses Lied hat noch keine Akkorde.</p></div>'; return; }
+
+  // Start ab einem bestimmten Teil (Ablauf in der Liedansicht)
+  const from = events[+(ctx.query && ctx.query.from)] ? +ctx.query.from : 0;
+  const base = events[from].start;
+  const stats = events.map(() => ({ frames: 0, good: 0 }));
+  // Alle Tab-Töne des Liedes hintereinander: [{start, dur, notes, ev, i}]
+  const tnotes = events.flatMap((e, ev) => e.tab && ev >= from ? e.notes.map((n, i) => Object.assign({ ev, i }, n)) : []);
+  const hasTabs = events.some(e => e.tab);
+
+  /* Schlag → Pixel. Tab-Teile brauchen mehr Platz als Akkorde, dort läuft die Spur schneller. */
+  const CH = 46, TOP = 30, tabY = n => TOP + (n - 1) * 22;
+  let x0 = 0;
+  const pos2x = events.map(e => {
+    let px = CH;
+    if (e.tab) {
+      const gaps = e.notes.slice(1).map((n, i) => n.start - e.notes[i].start).filter(g => g > 0.1);
+      px = Math.max(64, Math.min(130, Math.ceil(27 / Math.min(1, ...gaps))));
+      e.win = UI.fretWindow(e.notes.flatMap(n => n.notes.map(x => x.f)));
+    }
+    const r = { b0: e.start, x0, px };
+    x0 += e.beats * px;
+    return r;
+  });
+  function xAt(beat) {
+    let r = pos2x[0];
+    for (const q of pos2x) { if (q.b0 <= beat + 1e-9) r = q; else break; }
+    return r.x0 + (beat - r.b0) * (beat < 0 ? CH : r.px);
+  }
+
+  const noteDot = n => ({ s: 6 - n.s, f: n.f, label: String(n.f) });
+  const secOf = e => e.sec || (e.tab ? 'Tab' : '');
+  function trackHtml() {
+    return events.map((e, i) => {
+      const x = xAt(e.start), w = e.beats * pos2x[i].px;
+      if (!e.tab) return `<div class="blk" id="b${i}" style="left:${x + 2}px;width:${w - 4}px"><span>${esc(Music.displayChord(e.chord))}</span></div>`;
+      return `<div class="tseg" id="b${i}" style="left:${x}px;width:${w}px">
+        ${[1, 2, 3, 4, 5, 6].map(n => `<div class="tstr" style="top:${tabY(n)}px"></div>`).join('')}
+        ${e.bars.map(b => `<div class="tbar" style="left:${xAt(b) - x}px"></div>`).join('')}
+        ${e.labels.length ? e.labels.map(l => `<div class="tlab" style="left:${xAt(l.x) - x}px">${esc(Music.displayChord(l.chord))}</div>`).join('') : `<div class="tlab" style="left:0">${esc(secOf(e))}</div>`}
+        ${e.notes.map((n, k) => n.notes.map(q => `<div class="tn" data-e="${i}" data-n="${k}" style="left:${xAt(n.start) - x}px;top:${tabY(q.s)}px">${q.f}</div>`).join('')).join('')}
+      </div>`;
+    }).join('');
+  }
+  // „Danach“: Griffbild des nächsten Akkords oder die ersten Töne des nächsten Tab-Teils
+  function nextHtml(i, small) {
+    const e = events[i];
+    if (!e) return '<div class="muted small center">Ende</div>';
+    if (!e.tab) return UI.chordDiagram(e.chord, small ? 'small' : undefined);
+    const f = e.notes[0].notes, w = UI.fretWindow(f.map(n => n.f), 4);
+    return `<div class="nexttab"><div class="name">Tab</div>${UI.fretboardSvg(f.map(noteDot), w.frets, w.from)}<div class="small">${esc(Tabs.noteText(e.notes[0]))}</div></div>`;
+  }
 
   function start() {
     el.innerHTML = `
@@ -484,55 +604,76 @@ Views.songPlay = function (el, [id], ctx) {
         <div class="beat-dots" id="dots" style="margin:0">${Array.from({ length: bpb }, (_, i) => `<i class="${i === 0 ? 'first' : ''}"></i>`).join('')}</div>
         <span class="small muted">${capo ? `Capo ${capo} · ` : ''}${bpm} BPM</span>
       </div>
-      <div class="player-chord">
-        <div id="cur">${UI.chordDiagram(events[0].chord, true)}</div>
-        <div class="player-next"><div class="small muted center">Danach</div><div id="nxt">${events[1] ? UI.chordDiagram(events[1].chord) : ''}</div></div>
+      <div class="stage${hasTabs ? ' mix' : ''}" id="stage">
+        <div class="player-chord">
+          <div id="cur"></div>
+          <div class="player-next"><div class="small muted center" id="nxtLbl">Danach</div><div id="nxt"></div></div>
+        </div>
+        ${hasTabs ? `<div class="player-tab">
+          <div class="fretboard" id="fb"></div>
+          <div class="tabrow"><div class="grow"><b id="tabNote"></b><div class="small muted" id="tabPos"></div></div>
+            <div class="tabnext"><div class="small muted" id="tabNxtLbl">Danach</div><div id="tabNxt"></div></div></div>
+        </div>` : ''}
       </div>
-      <div class="lane"><div class="playhead"></div><div class="track" id="track">
-        ${events.map((e, i) => `<div class="blk" id="b${i}" style="left:${e.start * PX + 2}px;width:${e.beats * PX - 4}px"><span>${esc(Music.displayChord(e.chord))}</span></div>`).join('')}
-      </div></div>
-      <div id="patMini" class="patmini">${Strum.html(patFor(events[0].sec))}</div>
+      <div class="lane${hasTabs ? ' tablane mix' : ''}" id="lane">${hasTabs ? `<div class="tnames">${[1, 2, 3, 4, 5, 6].map(n => `<span style="top:${tabY(n)}px">${Music.stringLabel(6 - n)}</span>`).join('')}</div>` : ''}<div class="playhead"></div><div class="track" id="track">${trackHtml()}</div></div>
+      <div id="patMini" class="patmini"></div>
       <div class="lyric2" id="lyr"></div>
       ${useMic ? `<div class="row small"><span class="muted">Erkannt:</span><b id="heard">–</b><span class="grow"></span><span class="muted" id="scoreLive"></span></div>
         <div class="meter" style="margin-top:6px"><i id="match"></i></div>` : ''}
       <div class="spacer"></div>
       <div class="row"><button class="btn ghost grow" id="stop">Abbrechen</button><button class="btn grow" id="restart">Neu starten</button></div>
     `;
-    el.querySelector('#stop').onclick = () => { location.hash = '#/songs/' + s.id; };
-    el.querySelector('#restart').onclick = () => { stopAll(); resetStats(); start(); };
-    const W = el.querySelector('.lane').clientWidth;
-    const headX = W * 0.22;
-    const track = el.querySelector('#track');
+    const $ = q => el.querySelector(q);
+    $('#stop').onclick = () => { location.hash = '#/songs/' + s.id; };
+    $('#restart').onclick = () => { stopAll(); resetStats(); start(); };
+    const headX = $('#lane').clientWidth * (hasTabs ? 0.25 : 0.22);
+    const track = $('#track');
     const dots = el.querySelectorAll('#dots i');
-    const patMini = el.querySelector('#patMini');
-    let shownPat = patFor(events[0].sec).p, patCells = patMini.querySelectorAll('.sc');
-    let lastIdx = -1, shownIntro = false;
+    const patMini = $('#patMini');
+    let shownPat = null, patCells = [];
+    let lastIdx = -1, shownNote = '', shownLyr = '', shownCount = '', next = 0, lastDetect = 0;
+
+    function showPattern(e) {
+      patMini.classList.toggle('off', !!e.tab);
+      const pat = patFor(e.sec);
+      if (pat.p !== shownPat) { shownPat = pat.p; patMini.innerHTML = Strum.html(pat); patCells = patMini.querySelectorAll('.sc'); }
+      return pat;
+    }
+    showPattern(events[from]);
 
     const countEl = document.createElement('div');
     countEl.className = 'count-in';
     document.body.appendChild(countEl);
 
+    const baseTick = Math.round(base * L);
     clock = AudioEngine.createClock({
       bpm, beatsPerBar: bpb, subdiv: L,
       onSchedule: (k, t) => {
         if (!prefs.accomp) return;
         const kk = k - bpb * L;
         if (kk < 0) return;
-        const e = eventAt(kk / L);
+        const sb = (kk + baseTick) / L, e = eventAt(sb);
         if (!e) return;
-        const pat = patFor(e.sec), step = L / (pat.p.length / bpb);
-        if (kk % step) return;
-        Strum.play(pat.p[(kk / step) % pat.p.length], chordMidis(e.chord).map(m => m + capo), t, 0.32, /[Bb]/.test(pat.p));
+        if (e.tab) {
+          // Töne, die zwischen diesem und dem nächsten Tick beginnen
+          e.notes.forEach(n => {
+            if (n.start >= sb - 1e-6 && n.start < sb + 1 / L - 1e-6) n.notes.forEach(q => AudioEngine.playMidi(q.midi + capo, Math.max(0, t - AudioEngine.ctx.currentTime + (n.start - sb) * 60 / bpm), 0.3));
+          });
+          return;
+        }
+        const pat = patFor(e.sec), step = L / (pat.p.length / bpb), kp = kk + baseTick;
+        if (kp % step) return;
+        Strum.play(pat.p[(kp / step) % pat.p.length], chordMidis(e.chord).map(m => m + capo), t, 0.32, /[Bb]/.test(pat.p));
       },
       onBeat: k => {
         // Anschlagmuster des aktuellen Abschnitts mitlaufen lassen (auch beim Einzählen)
         const kk = k - bpb * L;
-        const e = kk >= 0 ? eventAt(kk / L) : events[0];
+        const e = kk >= 0 ? eventAt((kk + baseTick) / L) : events[from];
         if (e) {
-          const pat = patFor(e.sec);
-          if (pat.p !== shownPat) { shownPat = pat.p; patMini.innerHTML = Strum.html(pat); patCells = patMini.querySelectorAll('.sc'); }
-          const step = L / (pat.p.length / bpb), kb = ((kk % (bpb * L)) + bpb * L) % (bpb * L);
-          if (kb % step === 0) patCells.forEach((c, i) => c.classList.toggle('on', i === kb / step));
+          const pat = showPattern(e);
+          const step = L / (pat.p.length / bpb), kb = (((kk + baseTick) % (bpb * L)) + bpb * L) % (bpb * L);
+          if (e.tab) patCells.forEach(c => c.classList.remove('on'));
+          else if (kb % step === 0) patCells.forEach((c, i) => c.classList.toggle('on', i === kb / step));
         }
         if (k % L) return;
         const b = k / L, sb = b - bpb;
@@ -542,74 +683,159 @@ Views.songPlay = function (el, [id], ctx) {
       },
     }).start();
 
-    function showLyric(idx) {
-      const e = events[idx];
-      const f = flat[e.li];
-      let n = e.li + 1;
-      while (flat[n] && (flat[n].line.tab || (!(flat[n].line.chords && flat[n].line.chords.length) && !(flat[n].line.lyric || '').trim()))) n++;
-      const nf = flat[n];
-      el.querySelector('#lyr').innerHTML = `${f.sec ? `<div class="secname">${esc(f.sec)}</div>` : ''}
-        <div class="lcur">${Sheet.lineHtml(f.line, map, 'p' + e.li) || '<div class="sl">♪</div>'}</div>
-        ${nf ? `<div class="lnext">${Sheet.lineHtml(nf.line, map, 'n' + n)}</div>` : ''}`;
-      const cc = el.querySelector(`#lyr .lcur .cc[data-k="${e.k}"]`);
+    /* Textzeilen: aktuelle Zeile und was danach kommt */
+    const tabOf = i => events.find(e => e.tab && i >= e.first && i <= e.last);
+    function nextLine(n) {
+      for (; flat[n]; n++) {
+        const l = flat[n].line, t = tabOf(n);
+        if (t) return `<div class="sl only"><b class="cc">Tab-Teil</b><span>${esc(t.sec || '')}</span></div>`;
+        if (!l.tab && ((l.chords && l.chords.length) || (l.lyric || '').trim())) return Sheet.lineHtml(l, map, 'n' + n);
+      }
+      return '';
+    }
+    function showLyric(e, li) {
+      const key = li + ':' + (e.k === undefined ? 't' : e.k);
+      if (key === shownLyr) return;
+      shownLyr = key;
+      let cur, n;
+      if (e.tab) {
+        // Text, der unter dieser Tab-Zeile steht (bis zur nächsten Tab- oder Akkordzeile)
+        const words = [];
+        for (n = li + 1; flat[n] && !flat[n].line.tab && !(flat[n].line.chords || []).length && flat[n].si === e.si; n++) if (!Sheet.isRepeatLine(flat[n].line.lyric)) words.push(flat[n].line.lyric);
+        cur = words.slice(0, 2).map(w => `<div class="sl">${esc(w)}</div>`).join('');
+        n = Math.max(n, e.last + 1);
+      } else { cur = Sheet.lineHtml(flat[li].line, map, 'p' + li); n = li + 1; }
+      const nx = nextLine(n);
+      $('#lyr').innerHTML = `${e.sec ? `<div class="secname">${esc(e.sec)}</div>` : ''}
+        <div class="lcur">${cur || '<div class="sl">♪</div>'}</div>
+        ${nx ? `<div class="lnext">${nx}</div>` : ''}`;
+      const cc = e.tab ? null : $(`#lyr .lcur .cc[data-k="${e.k}"]`);
       if (cc) cc.classList.add('now');
     }
 
-    function frame() {
+    function showEvent(idx) {
+      const e = events[idx];
+      $('#stage').classList.toggle('tab', !!e.tab);
+      $('#lane').classList.toggle('tabmode', !!e.tab);
+      if (e.tab) { shownNote = ''; showNote(e, 0); $('#tabNxt').innerHTML = nextHtml(idx + 1, true); }
+      else { $('#cur').innerHTML = UI.chordDiagram(e.chord, true); $('#nxt').innerHTML = nextHtml(idx + 1); }
+      showLyric(e, e.tab ? e.rows[0].li : e.li);
+    }
+    function showNote(e, k) {
+      const key = e.n + ':' + k;
+      if (key === shownNote) return;
+      shownNote = key;
+      const n = e.notes[k], nx = e.notes[k + 1];
+      $('#fb').innerHTML = UI.fretboardSvg((nx ? nx.notes.map(q => Object.assign(noteDot(q), { color: 'var(--card2)' })) : []).concat(n.notes.map(noteDot)), e.win.frets, e.win.from);
+      $('#tabNote').textContent = Tabs.noteText(n);
+    }
+    // Hinweis im letzten Takt vor einem Wechsel zwischen Tab und Akkorden
+    function showSwitch(idx, pos) {
+      const e = events[idx], nx = events[idx + 1];
+      const left = nx && !!nx.tab !== !!e.tab ? Math.ceil(e.start + e.beats - pos - 1e-6) : 99;
+      const txt = left <= bpb ? `${nx.tab ? 'Gleich Tab' : 'Gleich Akkorde'} · ${left}` : 'Danach';
+      if (txt + idx === shownCount) return;
+      shownCount = txt + idx;
+      const lbl = $(e.tab ? '#tabNxtLbl' : '#nxtLbl');
+      lbl.textContent = txt;
+      lbl.parentElement.classList.toggle('soon', left <= bpb);
+    }
+
+    function frame(ts) {
       raf = requestAnimationFrame(frame);
-      const pos = (clock.now() - clock.startTime) * bpm / 60 - bpb;
-      track.style.transform = `translateX(${headX - Math.max(-bpb, pos) * PX}px)`;
+      const pos = (clock.now() - clock.startTime) * bpm / 60 - bpb + base;
+      track.style.transform = `translateX(${headX - (pos >= base ? xAt(pos) : xAt(base) - (base - Math.max(base - bpb, pos)) * CH)}px)`;
       const idx = events.findIndex(e => pos >= e.start && pos < e.start + e.beats);
-      if (idx >= 0) {
-        const e = events[idx];
-        const left = headX + (e.start - pos) * PX;
-        const span = el.querySelector('#b' + idx + ' span');
-        const maxShift = e.beats * PX - 4 - span.offsetWidth - 20;
+      const e = events[idx];
+      if (e && !e.tab) {
+        const left = headX + xAt(e.start) - xAt(pos);
+        const span = $('#b' + idx + ' span');
+        const maxShift = e.beats * CH - 4 - span.offsetWidth - 20;
         span.style.transform = `translateX(${Math.max(0, Math.min(maxShift, 8 - left))}px)`;
       }
-      if (idx !== lastIdx && idx >= 0) {
+      if (e && idx !== lastIdx) {
         if (lastIdx >= 0) judge(lastIdx);
         lastIdx = idx;
-        el.querySelector('#cur').innerHTML = UI.chordDiagram(events[idx].chord, true);
-        el.querySelector('#nxt').innerHTML = events[idx + 1] ? UI.chordDiagram(events[idx + 1].chord) : '<div class="muted small">Ende</div>';
-        el.querySelector('#b' + idx).classList.add('now');
-        showLyric(idx);
-      } else if (idx < 0 && pos < 0 && !shownIntro) {
-        shownIntro = true; showLyric(0);
+        showEvent(idx);
+        $('#b' + idx).classList.add('now');
       }
-      if (useMic && idx >= 0) {
-        const e = events[idx];
-        const sounding = Sheet.transpose(e.chord, capo, false);
-        const r = AudioEngine.matchChord(sounding);
-        if (pos - e.start > 0.5) { stats[idx].frames++; if (r.ok) stats[idx].good++; }
-        const heard = r.ok ? e.chord : r.best ? Sheet.transpose(r.best, -capo, false) : null;
-        el.querySelector('#heard').textContent = heard ? Music.displayChord(heard) : '–';
-        el.querySelector('#heard').style.color = r.ok ? 'var(--good)' : 'var(--muted)';
-        el.querySelector('#match').style.width = Math.max(0, (r.score - 0.4) / 0.6 * 100) + '%';
-        el.querySelector('#match').style.background = r.ok ? 'var(--good)' : 'var(--warn)';
+      if (e) showSwitch(idx, pos);
+      if (e && e.tab) {
+        let k = -1;
+        while (k + 1 < e.notes.length && e.notes[k + 1].start <= pos + 0.03) k++;
+        showNote(e, Math.max(0, k));
+        let b = 0;
+        while (b + 1 < e.bars.length && e.bars[b + 1] <= pos + 1e-6) b++;
+        $('#tabPos').textContent = `${secOf(e)} · Takt ${b + 1} von ${e.bars.length}`;
+        let r = e.rows[0];
+        e.rows.forEach(x => { if (x.start <= pos + 1e-6) r = x; });
+        showLyric(e, r.li);
+        el.querySelectorAll('.tn.now').forEach(x => { if (+x.dataset.n !== k) x.classList.remove('now'); });
+        if (k >= 0 && !stats[idx]['n' + k]) el.querySelectorAll(`.tn[data-e="${idx}"][data-n="${k}"]`).forEach(x => x.classList.add('now'));
+      }
+      if (useMic) {
+        // Tab-Töne: gleiche Fenster wie im Tab-Player (auch kurz über das Ende des Tab-Teils hinaus)
+        if (next < tnotes.length && tnotes[next].start - 0.3 <= pos && (!ts || ts - lastDetect > 30)) {
+          lastDetect = ts || 0;
+          const p = AudioEngine.detectPitch();
+          for (let i = next; i < tnotes.length && tnotes[i].start - 0.3 <= pos; i++) {
+            const n = tnotes[i];
+            if (n.hit === undefined && Tabs.matches(n, p, capo)) markNote(n, true);
+            if (n.hit === undefined && pos > n.start + Math.max(0.5, Math.min(n.dur + 0.15, 1.2))) markNote(n, false);
+          }
+          while (next < tnotes.length && tnotes[next].hit !== undefined) next++;
+          if (e && e.tab) {
+            const ok = p && p.freq && p.clarity > 0.82;
+            $('#heard').textContent = ok ? Music.midiName(Math.round(69 + 12 * Math.log2(p.freq / Store.s.settings.a4)) - capo) : '–';
+            $('#heard').style.color = ok ? 'var(--text)' : 'var(--muted)';
+          }
+        }
+        if (e && !e.tab) {
+          const sounding = Sheet.transpose(e.chord, capo, false);
+          const r = AudioEngine.matchChord(sounding);
+          if (pos - e.start > 0.5) { stats[idx].frames++; if (r.ok) stats[idx].good++; }
+          const heard = r.ok ? e.chord : r.best ? Sheet.transpose(r.best, -capo, false) : null;
+          $('#heard').textContent = heard ? Music.displayChord(heard) : '–';
+          $('#heard').style.color = r.ok ? 'var(--good)' : 'var(--muted)';
+          $('#match').style.width = Math.max(0, (r.score - 0.4) / 0.6 * 100) + '%';
+          $('#match').style.background = r.ok ? 'var(--good)' : 'var(--warn)';
+        } else if (e) $('#match').style.width = '0%';
       }
       if (pos >= totalBeats && !finished) {
         finished = true;
         if (lastIdx >= 0) judge(lastIdx);
+        if (useMic) tnotes.forEach(n => { if (n.hit === undefined) markNote(n, false); });
         setTimeout(finish, 300);
       }
     }
+    function live() {
+      const done = stats.filter(x => x.hit !== undefined).concat(tnotes.filter(n => n.hit !== undefined));
+      $('#scoreLive').textContent = `${done.filter(x => x.hit).length} / ${done.length} getroffen`;
+    }
+    function markNote(n, hit) {
+      n.hit = hit;
+      stats[n.ev]['n' + n.i] = true;
+      el.querySelectorAll(`.tn[data-e="${n.ev}"][data-n="${n.i}"]`).forEach(x => { x.classList.remove('now'); x.classList.add(hit ? 'hit' : 'miss'); });
+      live();
+    }
     function judge(i) {
-      const b = el.querySelector('#b' + i);
+      const b = $('#b' + i);
       if (!b) return;
       b.classList.remove('now');
-      if (!useMic) return;
+      if (!useMic || events[i].tab) return;
       const st = stats[i];
       const hit = st.frames > 0 && st.good / st.frames >= 0.25;
       st.hit = hit;
       b.classList.add(hit ? 'hit' : 'miss');
       Store.recordChord(events[i].chord, hit);
-      const done = stats.filter(x => x.hit !== undefined);
-      el.querySelector('#scoreLive').textContent = `${done.filter(x => x.hit).length} / ${done.length} getroffen`;
+      live();
     }
+    // Schon beim Einzählen zeigen, womit es losgeht
+    showEvent(from);
+    if (events[from].tab) $('#tabPos').textContent = `${secOf(events[from])} · Takt 1 von ${events[from].bars.length}`;
     frame();
   }
-  function resetStats() { stats.forEach(x => { x.frames = 0; x.good = 0; delete x.hit; }); finished = false; }
+  function resetStats() { stats.forEach((x, i) => { stats[i] = { frames: 0, good: 0 }; }); tnotes.forEach(n => { delete n.hit; }); finished = false; }
   function stopAll() {
     if (clock) clock.stop();
     cancelAnimationFrame(raf);
@@ -618,22 +844,41 @@ Views.songPlay = function (el, [id], ctx) {
   function finish() {
     stopAll();
     let score = 100, xp = 15;
+    const chordEv = events.map((e, i) => ({ e, i })).filter(x => !x.e.tab && x.i >= from);
+    const chordHits = chordEv.filter(x => stats[x.i].hit).length, noteHits = tnotes.filter(n => n.hit).length;
     if (useMic) {
-      score = Math.round(100 * stats.filter(x => x.hit).length / events.length);
+      if (!tnotes.length) score = Math.round(100 * chordHits / chordEv.length);
+      else {
+        // Lied mit Tab-Teilen: jeder Teil zählt so viel, wie er lang ist (sonst überwiegen die vielen Einzeltöne)
+        let sum = 0, all = 0;
+        events.forEach((e, i) => {
+          if (i < from) return;
+          const mine = e.tab ? tnotes.filter(n => n.ev === i) : null;
+          sum += e.beats * (mine ? mine.filter(n => n.hit).length / mine.length : stats[i].hit ? 1 : 0);
+          all += e.beats;
+        });
+        score = Math.round(100 * sum / all);
+      }
       xp = 10 + Math.round(score / 4);
     }
-    Store.recordSong(s.id, useMic ? score : 0);
+    // Nur ein Durchgang vom Anfang zählt als Ergebnis des Liedes
+    if (from) xp = Math.round(xp / 2); else Store.recordSong(s.id, useMic ? score : 0);
     Store.addXp(xp);
     const weak = {};
-    if (useMic) events.forEach((e, i) => { if (!stats[i].hit) weak[e.chord] = (weak[e.chord] || 0) + 1; });
+    if (useMic) chordEv.forEach(({ e, i }) => { if (!stats[i].hit) weak[e.chord] = (weak[e.chord] || 0) + 1; });
     const weakList = Object.entries(weak).sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
+    // Schwächster Tab-Teil (unter 70 % der Töne)
+    const weakTab = useMic ? events.map((e, i) => ({ e, i })).filter(x => x.e.tab && x.i >= from).map(x => { const m = tnotes.filter(n => n.ev === x.i); return { e: x.e, q: m.filter(n => n.hit).length / m.length }; })
+      .filter(x => x.q < 0.7).sort((a, b) => a.q - b.q)[0] : null;
     const msg = !useMic ? 'Durchgespielt!' : score >= 90 ? 'Hervorragend! 🎉' : score >= 70 ? 'Richtig gut!' : score >= 40 ? 'Gute Fortschritte' : 'Dranbleiben – das wird!';
     el.innerHTML = `<div class="card hero center fade-in" style="padding:28px 16px">
       ${useMic ? UI.ring(score / 100, score + ' %', score >= 70 ? 'var(--good)' : 'var(--accent)').replace('class="ring"', 'class="ring" style="margin:0 auto 10px"') : '<div style="font-size:56px">🎸</div>'}
       <h2 style="margin:8px 0">${msg}</h2>
+      ${useMic && tnotes.length ? `<p class="muted">${chordEv.length ? `Akkorde: <b style="color:var(--text)">${chordHits} von ${chordEv.length}</b> · ` : ''}Töne im Tab-Teil: <b style="color:var(--text)">${noteHits} von ${tnotes.length}</b></p>` : ''}
       ${weakList.length ? `<p class="muted">Noch unsicher: <b style="color:var(--text)">${weakList.map(Music.displayChord).join(', ')}</b></p>
         <a class="btn small" href="#/practice/chord-trainer?chords=${encodeURIComponent(weakList.join(','))}">Diese Akkorde gezielt üben</a><div class="spacer"></div>`
-        : !useMic ? '<p class="muted">Schalte die Mikrofon-Wertung ein, um zu sehen, wie sauber du spielst.</p>' : '<p class="muted">Probier das Tempo etwas höher oder nimm dir das nächste Lied vor.</p>'}
+        : !useMic ? '<p class="muted">Schalte die Mikrofon-Wertung ein, um zu sehen, wie sauber du spielst.</p>' : weakTab ? '' : '<p class="muted">Probier das Tempo etwas höher oder nimm dir das nächste Lied vor.</p>'}
+      ${weakTab ? `<a class="btn small" href="#/picking/${songTabId(s, weakTab.e.n)}">Tab-Teil${weakTab.e.sec ? ` „${esc(weakTab.e.sec)}“` : ''} einzeln üben</a><div class="spacer"></div>` : ''}
       <div style="color:var(--accent2);font-weight:800;font-size:18px">+${xp} XP</div>
       <div class="spacer"></div>
       <div class="row"><a class="btn ghost grow" href="#/songs/${s.id}">Zum Lied</a><button class="btn primary grow" id="again">Nochmal</button></div>
@@ -641,13 +886,22 @@ Views.songPlay = function (el, [id], ctx) {
     el.querySelector('#again').onclick = () => { resetStats(); start(); };
   }
 
-  if (useMic) UI.micGate(el, 'Damit die App hören kann, ob du die richtigen Akkorde spielst. Es wird nichts aufgenommen oder gesendet.', start);
+  if (useMic) UI.micGate(el, `Damit die App hören kann, ob du die richtigen Akkorde${hasTabs ? ' und Töne' : ''} spielst. Es wird nichts aufgenommen oder gesendet.`, start);
   else { AudioEngine.ensure(); start(); }
   return stopAll;
 };
 
 /* ---------- Lied hinzufügen / bearbeiten ---------- */
-const SHEET_EXAMPLE = `[Strophe 1]
+const SHEET_EXAMPLE = `[Intro]
+G               Em
+e|-3-------3-----|-0-------0-----|
+B|---0-------0---|---0-------0---|
+G|-----0-------0-|-----0-------0-|
+D|---------------|---------------|
+A|---------------|---------------|
+E|-3-------3-----|-0-------0-----|
+
+[Strophe 1]
 G                D
 Hier steht die erste Zeile
 Em               C
@@ -673,7 +927,7 @@ Views.songEdit = function (el, params) {
   el.innerHTML = `
     <div class="card hero">
       <b style="font-size:17px">So kommt ein Lied in die App</b>
-      <p class="small" style="margin:6px 0 12px">Mach <b>Screenshots</b> vom Lied (z. B. in Ultimate Guitar oder auf einer Akkord-Webseite) und wähle sie hier aus, gern mehrere hintereinander. Die App liest Akkorde, Text, Abschnitte, Capo und Tabs selbst heraus, direkt auf dem Handy. Oder kopiere den Text und füge ihn unten ein.</p>
+      <p class="small" style="margin:6px 0 12px">Mach <b>Screenshots</b> vom Lied (z. B. in Ultimate Guitar oder auf einer Akkord-Webseite) und wähle sie hier aus, gern mehrere hintereinander. Die App liest Akkorde, Text, Abschnitte, Capo und Tabs selbst heraus, direkt auf dem Handy. Oder kopiere den Text und füge ihn unten ein. <b>Tabs und Akkorde dürfen gemischt sein</b>, z. B. ein gezupftes Intro und danach Akkorde mit Text.</p>
       <label class="btn primary block" for="eImg">${ICON.camera} Screenshots auswählen</label>
       <input type="file" id="eImg" accept="image/*" multiple style="display:none">
       <div class="row small" style="margin-top:10px;gap:8px"><span class="muted grow">Sprache des Liedtexts</span>
@@ -682,7 +936,8 @@ Views.songEdit = function (el, params) {
     </div>
     <h2>Text mit Akkorden</h2>
     <textarea class="inp" id="eText" rows="14" placeholder="${esc(SHEET_EXAMPLE)}" style="font-family:ui-monospace,Menlo,monospace;font-size:13.5px;line-height:1.45;white-space:pre;overflow-x:auto">${esc(src)}</textarea>
-    <div class="row wrap" style="margin:-4px 0 12px;gap:8px"><button class="btn small ghost" id="ePaste">Aus Zwischenablage einfügen</button><button class="btn small ghost" id="eEx">Beispiel</button><button class="btn small ghost hidden" id="eUndo">Rückgängig</button></div>
+    <div class="row wrap" style="margin:-4px 0 12px;gap:8px"><button class="btn small ghost" id="ePaste">Aus Zwischenablage einfügen</button><button class="btn small ghost" id="eAddTab">+ Tab-Teil</button><button class="btn small ghost" id="eEx">Beispiel</button><button class="btn small ghost danger hidden" id="eClear">Alles löschen</button><button class="btn small ghost hidden" id="eUndo">Rückgängig</button></div>
+    <div id="eTabBox"></div>
     <div class="card">
       <label class="small muted">Titel</label><input class="inp" id="eTitle" value="${esc(s.title)}" placeholder="z. B. Mein Lieblingslied">
       <label class="small muted">Interpret</label><input class="inp" id="eArtist" value="${esc(s.artist && s.artist !== 'Eigenes Lied' ? s.artist : '')}" placeholder="optional">
@@ -709,7 +964,8 @@ Views.songEdit = function (el, params) {
     ${existing ? '<div class="spacer"></div><button class="btn ghost block" id="eDel" style="color:var(--bad)">Lied löschen</button>' : ''}
   `;
   const $ = q => el.querySelector(q);
-  let parsed = null, touchedCapo = !!existing, touchedBpm = !!existing, touchedBpb = !!existing, undoText = null, fromImage = false;
+  let parsed = null, touchedCapo = !!existing, touchedBpm = !!existing, touchedBpb = !!existing, undo = null, fromImage = false;
+  const auto = {};   // automatisch eingetragene Werte (Titel, Interpret, Stimmung), im Unterschied zu selbst getippten
   let edMain = null, edRef = null;
   $('#eCapo').oninput = () => { touchedCapo = true; };
   $('#eBpm').oninput = () => { touchedBpm = true; };
@@ -748,7 +1004,7 @@ Views.songEdit = function (el, params) {
     rhy.known = k;
     if (!touchedBpb && k.bpb) $('#eBpb').value = k.bpb;
     if (!touchedBpm && k.bpm) $('#eBpm').value = k.bpm;
-    if (!$('#eArtist').value && k.a) $('#eArtist').value = k.a;
+    if (!$('#eArtist').value && k.a) $('#eArtist').value = auto.eArtist = k.a;
     rhy.main = k.r[0].p; rhy.refrain = (k.r[0].parts && k.r[0].parts.Refrain) || '';
     rhy.desc = k.r[0].desc || ''; rhy.src = 'Bekanntes Lied · Richtwert'; rhy.alts = k.r.slice(1); rhy.touched = true;
     $('#rhyRefSw').checked = !!rhy.refrain;
@@ -759,10 +1015,11 @@ Views.songEdit = function (el, params) {
 
   function preview() {
     parsed = Sheet.parse($('#eText').value);
-    if (parsed.title && !$('#eTitle').value) $('#eTitle').value = parsed.title;
-    if (parsed.artist && !$('#eArtist').value) $('#eArtist').value = parsed.artist;
+    $('#eClear').classList.toggle('hidden', !$('#eText').value);
+    if (parsed.title && !$('#eTitle').value) $('#eTitle').value = auto.eTitle = parsed.title;
+    if (parsed.artist && !$('#eArtist').value) $('#eArtist').value = auto.eArtist = parsed.artist;
     if (!touchedCapo) $('#eCapo').value = parsed.capo || 0;
-    if (parsed.tuning && !existing) $('#eTuning').value = parsed.tuning;
+    if (parsed.tuning && !existing) $('#eTuning').value = auto.eTuning = parsed.tuning;
     if (parsed.bpm && !touchedBpm) $('#eBpm').value = parsed.bpm;
     if (parsed.bpb && !touchedBpb && [2, 3, 4, 6].includes(parsed.bpb)) $('#eBpb').value = parsed.bpb;
     // Anschlag aus dem Text übernehmen, solange nichts anderes festgelegt ist
@@ -780,6 +1037,8 @@ Views.songEdit = function (el, params) {
     const chords = Object.keys(Sheet.chordCounts(parsed));
     const nLines = parsed.sections.reduce((n, sec) => n + sec.lines.length, 0);
     const tabs = parsed.sections.reduce((n, sec) => n + sec.lines.filter(l => l.tab).length, 0);
+    const groups = tabs ? Sheet.tabGroups(parsed) : [];
+    const unread = parsed.sections.some(sec => sec.lines.some(l => l.tab && !Tabs.parseAscii(l.tab).events.length));
     let html = '';
     if (!chords.length && tabs) {
       // Notenwert eines Schritts an der Taktlänge erkennen (16 Schritte im 4/4-Takt = Sechzehntel)
@@ -794,10 +1053,12 @@ Views.songEdit = function (el, params) {
     } else {
       html = `
       <h2>Vorschau</h2>
-      <p class="small muted">${parsed.sections.length} Abschnitt${parsed.sections.length === 1 ? '' : 'e'} · ${chords.length} verschiedene Akkorde${parsed.capo ? ` · Capo ${parsed.capo} erkannt` : ''}${tabs ? ` · ${tabs} Tab${tabs > 1 ? 's' : ''} (im Lied mit Griffbrett übbar)` : ''}${parsed.german ? ' · deutsche Akkordnamen' : ''}</p>
+      <p class="small muted">${parsed.sections.length} Abschnitt${parsed.sections.length === 1 ? '' : 'e'} · ${chords.length} verschiedene Akkorde${parsed.capo ? ` · Capo ${parsed.capo} erkannt` : ''}${groups.length ? ` · ${groups.length} Tab-Teil${groups.length > 1 ? 'e' : ''}` : ''}${parsed.german ? ' · deutsche Akkordnamen' : ''}</p>
       <div class="row wrap" style="gap:6px">${chords.map(c => `<div class="card" style="margin:0;padding:6px 4px">${UI.chordDiagram(c, 'small')}</div>`).join('')}</div>
+      ${groups.length ? `<p class="small">Tabs und Akkorde sind verbunden: Beim Mitspielen laufen die Tab-Teile${groups.some(g => g.sec) ? ` (${[...new Set(groups.map(g => g.sec).filter(Boolean))].map(esc).join(', ')})` : ''} an ihrer Stelle im Lied mit und gehen direkt in die Akkorde über.</p>` : ''}
+      ${unread ? '<p class="small" style="color:var(--warn)">Eine Tab konnte ich nicht lesen. Sie braucht 6 Zeilen direkt untereinander, eine pro Saite.</p>' : ''}
       ${parsed.bad.length ? `<p class="small" style="color:var(--warn)">Nicht verstanden: ${parsed.bad.map(esc).join(', ')}</p>` : ''}
-      <div class="card sheet2" style="margin-top:12px;max-height:340px;overflow:auto">${parsed.sections.slice(0, 3).map(sec => `<div class="sec">${sec.name ? `<div class="secname">${esc(sec.name)}</div>` : ''}${sec.lines.map(l => Sheet.lineHtml(l, c => c, 'x')).join('')}</div>`).join('')}</div>`;
+      <div class="card sheet2" style="margin-top:12px;max-height:340px;overflow:auto">${parsed.sections.slice(0, 3).map(sec => `<div class="sec">${sec.name ? `<div class="secname">${esc(sec.name)}</div>` : ''}${Sheet.sectionHtml(sec, c => c, 'x').map(x => x.html).join('')}</div>`).join('')}</div>`;
     }
     $('#ePrev').innerHTML = html;
     const ts = $('#eTabSave');
@@ -819,12 +1080,85 @@ Views.songEdit = function (el, params) {
 
   let t = null;
   $('#eText').oninput = () => { clearTimeout(t); t = setTimeout(preview, 250); };
-  $('#eEx').onclick = () => { $('#eText').value = SHEET_EXAMPLE; preview(); };
+  /* ---- Text ersetzen und leeren, immer mit „Rückgängig“ ---- */
+  const FIELDS = ['eText', 'eTitle', 'eArtist', 'eBpm', 'eBpb', 'eCapo', 'eTuning'];
+  function remember() {
+    undo = { v: FIELDS.map(f => $('#' + f).value), rhy: Object.assign({}, rhy), touched: [touchedCapo, touchedBpm, touchedBpb], auto: Object.assign({}, auto) };
+    $('#eUndo').classList.remove('hidden');
+  }
+  $('#eUndo').onclick = () => {
+    if (!undo) return;
+    FIELDS.forEach((f, i) => { $('#' + f).value = undo.v[i]; });
+    Object.assign(rhy, undo.rhy); Object.assign(auto, undo.auto);
+    [touchedCapo, touchedBpm, touchedBpb] = undo.touched;
+    undo = null; $('#eUndo').classList.add('hidden');
+    $('#rhyRefSw').checked = !!rhy.refrain;
+    renderRhythm(); preview();
+  };
+  $('#eClear').onclick = () => {
+    clearTimeout(t);
+    remember();
+    $('#eText').value = '';
+    if (!existing) {
+      // Neues Lied: auch alles leeren, was die App aus dem alten Text übernommen hat (selbst Getipptes bleibt)
+      ['eTitle', 'eArtist', 'eTuning'].forEach(f => { if (auto[f] && $('#' + f).value === auto[f]) $('#' + f).value = ''; delete auto[f]; });
+      if (!touchedBpm) $('#eBpm').value = 90;
+      if (!touchedBpb) $('#eBpb').value = 4;
+      if (rhy.known || /Vom Screenshot|Aus dem Chord-Sheet/.test(rhy.src)) {
+        Object.assign(rhy, { main: '', refrain: '', src: '', desc: '', alts: [], touched: false, known: null });
+        $('#rhyRefSw').checked = false;
+        renderRhythm();
+      }
+      $('#ocrBox').innerHTML = '';
+    }
+    preview();
+    $('#eText').scrollTop = 0; $('#eText').scrollLeft = 0;
+    UI.toast('Text gelöscht. „Rückgängig“ holt ihn zurück.', 2600);
+  };
+  function setText(txt) { if ($('#eText').value.trim()) remember(); $('#eText').value = txt; preview(); }
+  $('#eEx').onclick = () => setText(SHEET_EXAMPLE);
   $('#ePaste').onclick = async () => {
-    try { const txt = await navigator.clipboard.readText(); if (txt) { $('#eText').value = txt; preview(); } }
+    try { const txt = await navigator.clipboard.readText(); if (txt) setText(txt); }
     catch (e) { UI.toast('Kein Zugriff auf die Zwischenablage – lange ins Feld drücken und „Einsetzen“ wählen', 3200); }
   };
-  $('#eUndo').onclick = () => { if (undoText !== null) { $('#eText').value = undoText; undoText = null; $('#eUndo').classList.add('hidden'); preview(); } };
+
+  /* ---- Tab-Teil einfügen: eigene Tab oder kopierter Text an eine Stelle im Lied ---- */
+  $('#eAddTab').onclick = () => {
+    const box = $('#eTabBox');
+    if (box.innerHTML) { box.innerHTML = ''; return; }
+    clearTimeout(t); preview();
+    const mine = (Store.s.myTabs || []).filter(x => x.ascii);
+    const secs = parsed.sections;
+    const names = secs.map((x, i) => x.name || (i ? `Teil ${i + 1}` : 'Anfang ohne Überschrift'));
+    box.innerHTML = `<div class="card">
+      <b>Tab-Teil einfügen</b><p class="small muted" style="margin:4px 0 10px">Zum Beispiel ein Intro oder Solo. Beim Mitspielen kommt es genau an dieser Stelle.</p>
+      ${mine.length ? `<label class="small muted">Welche Tab?</label><select class="inp" id="atSrc"><option value="">Neue Tab einfügen</option>${mine.map((x, i) => `<option value="${i}">${esc(x.title)}</option>`).join('')}</select>` : ''}
+      <textarea class="inp" id="atText" rows="7" placeholder="e|---0---|&#10;B|-1---1-|&#10;…" style="font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:pre;overflow-x:auto"></textarea>
+      <div class="row" style="gap:12px;align-items:flex-end">
+        <div class="grow"><label class="small muted">Name</label><input class="inp" id="atName" value="${secs.length ? 'Solo' : 'Intro'}"></div>
+        <div class="grow"><label class="small muted">Wo?</label><select class="inp" id="atPos"><option value="0">Ganz am Anfang</option>${names.map((n, i) => `<option value="${i + 1}" ${i === secs.length - 1 ? 'selected' : ''}>Nach: ${esc(n)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row" style="gap:8px"><button class="btn small ghost" id="atX">Abbrechen</button><span class="grow"></span><button class="btn small primary" id="atGo">Einfügen</button></div></div>`;
+    const src = $('#atSrc');
+    if (src) src.onchange = () => { $('#atText').value = src.value === '' ? '' : mine[+src.value].ascii; };
+    $('#atX').onclick = () => { box.innerHTML = ''; };
+    $('#atGo').onclick = () => {
+      const tab = $('#atText').value.replace(/\r/g, '').replace(/^\s*\n|\s+$/g, '');
+      if (!Tabs.parseAscii(tab).events.length) { UI.toast('Darin habe ich keine Tab gefunden. Es braucht 6 Zeilen, eine pro Saite.', 3000); return; }
+      const k = +$('#atPos').value, name = $('#atName').value.trim().replace(/[[\]]/g, '') || 'Tab';
+      const rows = $('#eText').value.replace(/\r/g, '').split('\n');
+      // Vor dem nächsten Abschnitt einfügen (Capo- und Tempo-Zeilen ganz oben bleiben oben)
+      const at = k < secs.length ? parsed.secRows[k] : rows.length;
+      const before = rows.slice(0, at).join('\n').trimEnd(), after = rows.slice(at).join('\n').replace(/^\s*\n/, '');
+      // Beginnt der Rest ohne Überschrift, würden seine Akkorde sonst zum Tab-Teil zählen
+      const cont = after.trim() && !secs[k].name ? '[Strophe]\n' : '';
+      remember();
+      $('#eText').value = (before ? before + '\n\n' : '') + `[${name}]\n${tab}\n` + (after.trim() ? '\n' + cont + after : '');
+      box.innerHTML = '';
+      preview();
+      UI.toast(`„${name}“ eingefügt`);
+    };
+  };
 
   /* ---- Screenshots lesen ---- */
   el.querySelectorAll('#eLang button').forEach(b => b.onclick = () => {
@@ -845,12 +1179,11 @@ Views.songEdit = function (el, params) {
         onProgress: (msg, p) => { const m = box.querySelector('#ocrMsg'), bar = box.querySelector('#ocrBar'); if (m) m.textContent = msg; if (bar) bar.style.width = Math.round(Math.max(0.02, p) * 100) + '%'; },
       });
       if (!res.text.trim()) { box.innerHTML = '<p class="small" style="color:var(--warn);margin:10px 0 0">Auf den Bildern habe ich keinen Text gefunden. Am besten klappt es mit scharfen Screenshots, auf denen nur das Lied zu sehen ist.</p>'; return; }
-      const old = $('#eText').value;
-      if (old.trim()) { undoText = old; $('#eUndo').classList.remove('hidden'); }
+      if ($('#eText').value.trim()) remember();
       $('#eText').value = res.text;
       // Neues Bild: Angaben vom Bild haben Vorrang vor allem, was vorher eingetragen war
-      if (res.title && (!$('#eTitle').value || !existing)) $('#eTitle').value = res.title;
-      if (res.artist && (!$('#eArtist').value || !existing)) $('#eArtist').value = res.artist;
+      if (res.title && (!$('#eTitle').value || !existing)) $('#eTitle').value = auto.eTitle = res.title;
+      if (res.artist && (!$('#eArtist').value || !existing)) $('#eArtist').value = auto.eArtist = res.artist;
       touchedCapo = touchedBpm = touchedBpb = false;
       fromImage = !!res.strum;
       if (fromImage) { rhy.touched = false; rhy.known = null; }
@@ -871,6 +1204,9 @@ Views.songEdit = function (el, params) {
     } finally { label.classList.remove('disabled'); }
   };
 
+  // Aus „Tab einfügen“ übernommener Text, in dem auch Akkorde stehen
+  const handed = !existing && sessionStorage.getItem('newSong');
+  if (handed) { sessionStorage.removeItem('newSong'); const h = JSON.parse(handed); $('#eText').value = h.text; $('#eTitle').value = h.title || ''; if (h.bpm) { $('#eBpm').value = h.bpm; touchedBpm = true; } }
   preview();
   renderRhythm();
 

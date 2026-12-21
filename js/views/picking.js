@@ -1,17 +1,15 @@
 window.Views = window.Views || {};
 
 function allTabs() { return TABS.concat(window.SCALES || [], Store.s.myTabs || []); }
-/* Tab aus einem Lied (z. B. Intro-Riff im Chord-Sheet): id = st_<Nummer>_<Lied-id> */
+/* Tab-Teil aus einem Lied (z. B. Intro-Riff oder Solo im Chord-Sheet): id = st_g<Nummer>_<Lied-id> */
 function songTab(id) {
-  const m = /^st_(\d+)_(.+)$/.exec(id);
+  const m = /^st_g(\d+)_(.+)$/.exec(id);
   const s = m && findSong(m[2]);
-  if (!s) return null;
-  const list = [];
-  Sheet.sectionsOf(s).forEach(sec => sec.lines.forEach(l => { if (l.tab) list.push({ tab: l.tab, sec: sec.name }); }));
-  const t = list[+m[1]];
+  const t = s && Sheet.tabGroups(s)[+m[1]];
   if (!t) return null;
-  return { id, title: s.title + ' · ' + (t.sec || 'Tab'), artist: s.artist, bpm: s.bpm || 80, bpb: Math.min(6, Math.max(3, s.bpb || 4)), step: 0.5, ascii: t.tab, song: s.id,
-    desc: 'Aus dem Lied. Passt der Rhythmus nicht, stell unten in den Tab-Einstellungen den Notenwert oder das Tempo um.' };
+  const bpb = Math.min(6, Math.max(3, s.bpb || 4));
+  return { id, title: s.title + ' · ' + (t.sec || 'Tab'), artist: s.artist, bpm: s.bpm || 80, bpb, step: Tabs.autoStep(Tabs.parseAscii(t.ascii), bpb), ascii: t.ascii, song: s.id, capo: s.capo || 0,
+    desc: `Aus dem Lied${s.capo ? `, mit Capo im ${s.capo}. Bund` : ''}. Passt der Rhythmus nicht, stell unten in den Tab-Einstellungen den Notenwert oder das Tempo um.` };
 }
 function findTab(id) { return allTabs().find(t => t.id === id) || songTab(id); }
 
@@ -183,7 +181,6 @@ Views.pickingPlay = function (el, [id], ctx) {
     }) : [];
   }
   const noteDot = n => ({ s: 6 - n.s, f: n.f, label: String(n.f) });
-  function noteText(e) { return e.notes.map(n => `${Music.stringLabel(6 - n.s)}-Saite ${n.f === 0 ? 'leer' : 'Bund ' + n.f}`).join(' + '); }
 
   function layout() {
     const S = cur();
@@ -432,16 +429,13 @@ Views.pickingPlay = function (el, [id], ctx) {
     else UI.toast('Der Ton hängt. Tippe nochmal auf Start. Hilft das nicht: App schließen und neu öffnen.', 5000);
   }
 
-  function matches(e, p) {
-    if (!p || !p.freq || p.clarity < 0.82) return false;
-    const m = Math.round(69 + 12 * Math.log2(p.freq / Store.s.settings.a4));
-    return e.notes.some(n => m === n.midi || Math.abs(m - n.midi) === 12);
-  }
+  const capo = piece.capo || 0;   // Tabs aus Liedern mit Capo klingen höher, als die Bünde sagen
+  const matches = (e, p) => Tabs.matches(e, p, capo);
   function heardLabel(p) {
     const h = $('#heard');
     if (h && p && p.freq && p.clarity > 0.82) h.textContent = Music.midiName(Math.round(69 + 12 * Math.log2(p.freq / Store.s.settings.a4)));
   }
-  function playEvent(e, when = 0) { e.notes.forEach(n => AudioEngine.playMidi(n.midi, when, P.mode === 'listen' ? 0.55 : 0.22)); }
+  function playEvent(e, when = 0) { e.notes.forEach(n => AudioEngine.playMidi(n.midi + capo, when, P.mode === 'listen' ? 0.55 : 0.22)); }
 
   // Ende eines Durchgangs in der Schleife: werten, merken, evtl. schneller werden
   function endPass(n, S) {
@@ -581,7 +575,7 @@ Views.pickingPlay = function (el, [id], ctx) {
           mark(i, true);
           i++; waitSince = performance.now(); hint('');
         } else if (pos >= target - 0.05 && performance.now() - waitSince > 4000) {
-          hint(`Spiel ${noteText(evs[i])}. Die App wartet, bis sie den Ton hört.`);
+          hint(`Spiel ${Tabs.noteText(evs[i])}. Die App wartet, bis sie den Ton hört.`);
         }
       } else {
         pos += dt * bpm / 60;
@@ -613,6 +607,7 @@ E|---------------|-3-------3-----|`;
     <div class="lesson">Füge eine <b>Text-Tab</b> ein (6 Linien mit Zahlen, z. B. von Ultimate Guitar). Die App liest die Töne aus und berechnet den Rhythmus aus den Abständen. Wie lang ein Schritt ist, erkennt sie an den Taktstrichen (16 Schritte im Takt = Sechzehntel). Das Tempo kannst du später beim Üben frei einstellen.</div>
     <label class="small muted">Titel</label><input class="inp" id="tTitle" placeholder="z. B. Mein Zupfmuster">
     <textarea class="inp" id="tText" rows="10" placeholder="${esc(EX)}" style="font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:pre;overflow-x:auto"></textarea>
+    <div class="row wrap" style="margin:-4px 0 12px;gap:8px"><button class="btn small ghost" id="tPaste">Aus Zwischenablage einfügen</button><button class="btn small ghost danger hidden" id="tClear">Alles löschen</button><button class="btn small ghost hidden" id="tUndo">Rückgängig</button></div>
     <div class="row" style="gap:12px">
       <div class="grow"><label class="small muted">Originaltempo (BPM)</label><input class="inp" id="tBpm" type="number" inputmode="numeric" value="90" min="20" max="320"></div>
       <div class="grow"><label class="small muted">Takt</label><select class="inp" id="tBpb">${[3, 4, 6].map(n => `<option value="${n}" ${n === 4 ? 'selected' : ''}>${n}/4</option>`).join('')}</select></div>
@@ -621,9 +616,13 @@ E|---------------|-3-------3-----|`;
     <div id="tPrev"></div>
     <button class="btn primary block" id="tSave">Speichern & üben</button>`;
   const $ = q => el.querySelector(q);
-  let stepTouched = false;
+  let stepTouched = false, bpmTouched = false, undo = '';
   function prev() {
     const txt = $('#tText').value, bpb = +$('#tBpb').value;
+    $('#tClear').classList.toggle('hidden', !txt);
+    // Stehen auch Akkorde mit Text darin, ist es ein ganzes Lied: dann beides zusammen übernehmen
+    const song = txt.trim() ? Sheet.parse(txt) : null;
+    const mixed = !!song && Sheet.tabGroups(song).length > 0 && song.sections.some(sec => sec.lines.some(l => !l.tab && l.chords.length && l.lyric.trim()));
     const g = Tabs.guessStep(Tabs.parseAscii(txt, 0.5), bpb);
     if (g && !stepTouched) $('#tStep').value = String(g.step);
     const r = Tabs.parseAscii(txt, +$('#tStep').value);
@@ -631,8 +630,19 @@ E|---------------|-3-------3-----|`;
     $('#tPrev').innerHTML = r.events.length
       ? `<p class="small muted">${r.events.length} Töne erkannt · ${nb} Takte${g ? ` · ${g.perBar} Schritte pro Takt, also ${stepWord(g.step)}` : ''}</p>`
       : (txt.trim() ? '<p class="small" style="color:var(--warn)">Noch keine Tab erkannt. Es braucht 6 Zeilen mit „|“ und „-“.</p>' : '');
+    if (mixed) {
+      $('#tPrev').innerHTML += `<div class="card hintcard"><b>Hier stehen auch Akkorde und Text</b><p class="small" style="margin:6px 0 10px">Als Lied gespeichert, laufen Tab-Teile und Akkorde beim Mitspielen zusammen. Hier würde nur die Tab übernommen.</p><button class="btn small primary" id="tSong">Als ganzes Lied übernehmen</button></div>`;
+      $('#tSong').onclick = () => { sessionStorage.setItem('newSong', JSON.stringify({ text: txt, title: $('#tTitle').value.trim(), bpm: bpmTouched ? +$('#tBpm').value : 0 })); location.hash = '#/songs/new'; };
+    }
     return r;
   }
+  $('#tBpm').oninput = () => { bpmTouched = true; };
+  $('#tClear').onclick = () => { undo = $('#tText').value; $('#tText').value = ''; $('#tUndo').classList.remove('hidden'); prev(); UI.toast('Text gelöscht. „Rückgängig“ holt ihn zurück.', 2600); };
+  $('#tUndo').onclick = () => { $('#tText').value = undo; $('#tUndo').classList.add('hidden'); prev(); };
+  $('#tPaste').onclick = async () => {
+    try { const x = await navigator.clipboard.readText(); if (x) { undo = $('#tText').value; $('#tUndo').classList.toggle('hidden', !undo); $('#tText').value = x; prev(); } }
+    catch (e) { UI.toast('Kein Zugriff auf die Zwischenablage – lange ins Feld drücken und „Einsetzen“ wählen', 3200); }
+  };
   $('#tText').oninput = prev; $('#tBpb').onchange = prev;
   $('#tStep').onchange = () => { stepTouched = true; prev(); };
   $('#tSave').onclick = () => {

@@ -516,3 +516,41 @@ details.card[open] > summary::after { content: "▴"; }
 .nowrap { white-space: nowrap; }
 .fchip.pick { background: var(--bc, var(--accent)); border-color: var(--bc, var(--accent)); color: var(--accent-ink); opacity: .75; }
 #selTab .minitab { margin: 12px 0 0; }
+
+/* Lied mit Tab-Teilen: Akkorde und Tab in einer Spur (Version 2.8) */
+.tabtag { font: 800 9.5px/1 var(--font); font-style: normal; letter-spacing: .06em; padding: 3px 5px; border-radius: 5px; background: var(--good-soft); color: var(--good); }
+.chip.on .tabtag { background: var(--accent); color: var(--accent-ink); }
+.stage.mix { display: grid; }
+.stage.mix > * { grid-area: 1 / 1; transition: opacity .18s; }
+.stage.mix .player-tab, .stage.mix.tab .player-chord { opacity: 0; visibility: hidden; }
+.stage.mix.tab .player-tab { opacity: 1; visibility: visible; }
+.player-tab { display: flex; flex-direction: column; justify-content: center; gap: 10px; min-width: 0; padding: 8px 0; }
+.player-tab .tabrow { display: flex; align-items: center; gap: 12px; padding: 0 4px; }
+.player-tab .tabrow b { font-family: var(--serif); font-size: 18px; }
+.tabnext { text-align: center; opacity: .6; border-radius: 12px; padding: 4px 8px; transition: opacity .2s; min-width: 104px; }
+.tabnext .chord-diagram.small svg { width: 62px; height: 78px; }
+.tabnext .chord-diagram.small .name { font-size: 16px; margin: 0; }
+.stage.mix .player-next { width: 124px; transition: opacity .2s; border-radius: 16px; }
+.tabnext.soon, .player-next.soon { opacity: 1; background: var(--accent-soft); }
+.soon > .small:first-child { color: var(--accent2); font-weight: 700; }
+.nexttab { text-align: center; width: 120px; padding: 0 4px 6px; }
+.nexttab .name { font-family: var(--serif); font-weight: 700; font-size: 21px; }
+.nexttab svg { width: 100%; height: auto; stroke: none; display: block; margin: 4px 0; }
+.lane.mix { height: 156px; }
+.lane.mix .blk { top: 30px; bottom: 15px; }
+.lane.mix .tseg { position: absolute; top: 0; bottom: 0; }
+.lane.mix .tbar { top: 30px; }
+.lane.mix .tlab { top: 7px; }
+.lane.mix .tnames span { position: absolute; left: 4px; transform: translateY(-50%); font-size: 11px; font-weight: 800; line-height: 14px; color: var(--muted); background: var(--card); padding: 0 3px; border-radius: 4px; z-index: 3; opacity: 0; transition: opacity .2s; }
+.lane.mix.tabmode .tnames span { opacity: 1; }
+.player-tab .tabrow > .grow { flex: 1; min-width: 0; }
+.btn.danger { color: var(--bad); }
+.tabblock .cc { padding: 0; }
+.patmini { position: relative; }
+.patmini.off .strum { opacity: .12; }
+.patmini.off::after { content: "Tab-Teil: einzelne Töne spielen"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; font-weight: 600; color: var(--muted); }
+@media (max-height: 740px) {
+  .stage.mix .chord-diagram.large svg { width: 132px; height: 165px; }
+  .stage.mix .chord-diagram.large .name { font-size: 26px; }
+  .stage.mix .player-chord { padding: 4px 0; }
+}

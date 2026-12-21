@@ -82,7 +82,7 @@ window.OCR = (function () {
       let n = 0, a = -1, b = -1;
       const row = y * W;
       for (let x = 0; x < W; x++) if (lum[row + x] < thr) { n++; if (a < 0) a = x; b = x; }
-      const ok = a >= 0 && b - a > W * 0.3 && n / (b - a + 1) > 0.42;
+      const ok = a >= 0 && b - a > W * 0.3 && n / (b - a + 1) > 0.34;
       if (ok) {
         if (cur && y - cur.y1 <= 2) { cur.y1 = y; cur.x0 = Math.min(cur.x0, a); cur.x1 = Math.max(cur.x1, b); }
         else { cur = { y0: y, y1: y, x0: a, x1: b }; bands.push(cur); }
@@ -246,7 +246,7 @@ window.OCR = (function () {
       cells.filter(c => c.s === s).forEach(c => { for (let k = 0; k < c.t.length; k++) if (c.col + k <= L) arr[c.col + k] = c.t[k]; });
       return n + arr.join('');
     });
-    return { lines, notes: cells.length, y: st.top, x: st.x0 };
+    return { lines, notes: cells.length, y: st.top, x: st.x0, x1: st.x1 };
   }
 
   /* ---------- Grafiken: Strumming-Pfeile und Griffbilder ----------
@@ -710,7 +710,7 @@ window.OCR = (function () {
           if (line.length && pos <= line.length) pos = line.length + 1;
           line = line.padEnd(pos, ' ') + t;
         });
-        out.push({ y: r.cy, t: line });
+        out.push({ y: r.cy, t: line, chords: pairs ? null : chordToks });
         if (pairs) { out.push({ y: nx.cy, t: nx.ws.map(lyricWord).join(' ') }); i++; }
         continue;
       }
@@ -725,10 +725,25 @@ window.OCR = (function () {
     pg.tabs.forEach(tb => {
       const y = tb.y + col.map(tb.x || 0, tb.y).dy;
       out.push({ y, t: '', blank: true });
-      tb.lines.forEach((l, k) => out.push({ y: y + 0.1 + k * 0.01, t: l }));
+      tb.lines.forEach((l, k) => out.push({ y: y + 0.1 + k * 0.01, t: l, tab: k === 0 ? tb : null }));
       out.push({ y: y + 0.2, t: '', blank: true });
     });
     out.sort((a, b) => a.y - b.y);
+    // Akkordnamen dicht über einer Tab gehören zu ihr: keine Leerzeile dazwischen, Spalten nach der Tab ausrichten
+    for (let i = out.length - 1; i > 0; i--) {
+      const tb = out[i].tab;
+      if (!tb) continue;
+      let j = i - 1;
+      while (j >= 0 && out[j].blank) j--;
+      if (j < 0 || !out[j].chords || out[i].y - out[j].y > hMed * 3.5) continue;
+      let line = '';
+      out[j].chords.forEach(({ w, t }) => {
+        const pos = Math.max(0, Math.round((w.x0 - tb.x) / Math.max(1, tb.x1 - tb.x) * tb.lines[0].length));
+        line = line.padEnd(line ? Math.max(pos, line.length + 1) : pos, ' ') + t;
+      });
+      out[j].t = line;
+      out.splice(j + 1, i - j - 1);
+    }
     const lines = [];
     out.forEach(o => { if (o.blank && (!lines.length || lines[lines.length - 1] === '')) return; lines.push(o.blank ? '' : o.t.replace(/\s+$/, '')); });
     while (lines.length && lines[lines.length - 1] === '') lines.pop();

@@ -67,7 +67,28 @@ window.Sheet = (function () {
     return out;
   }
   const TAB_RE = /^\s*[eEBGDAbgdaHh]?\s*[|:]?[-0-9hpbrx\/\\~|*().^ ]{6,}\|?\s*$/;
-  const isTabLine = l => TAB_RE.test(l) && /-{3,}/.test(l) && /[|]/.test(l);
+  /* Tab-Zeile: Saitenname oder Taktstrich vorn, überwiegend Striche. Auch mit Spieltechniken (12b14~, 5s7, <12>, x),
+     zweistelligen Saitennamen (Eb|) und Wiederholung am Ende (| x2). */
+  function isTabLine(l) {
+    if (!/[|]/.test(l) || isTabNote(l)) return false;
+    l = Tabs.cutTail(l);
+    if (TAB_RE.test(l) && /-{3,}/.test(l)) return true;
+    const m = /^\s*([A-Ha-h][#b♭♯]?)? ?[|:]/.exec(l);
+    if (!m || (!m[1] && !/[-–]{2,}/.test(l))) return false;
+    const body = l.slice(m[0].length).replace(/[\s|]/g, '');
+    const dashes = (body.match(/[-–]/g) || []).length;
+    return dashes >= 3 && dashes / body.length >= 0.4 && !/[A-Za-z]{4,}/.test(body);
+  }
+  /* Hinweiszeile direkt an einer Tab: "PM----|", "let ring", Zählzeiten "1 & 2 & 3 & 4 &" */
+  function isTabNote(l) {
+    return /^\s*P\.?M\.?(?![a-z])[\s\-–.|PM]*$/i.test(l) || /^\s*let ring[\s\-–.|]*$/i.test(l) || (/^[\s\d&+uea.|]+$/.test(l) && /1\s*(?:e\s*)?[&+u]/.test(l));
+  }
+  /* Wiederholung: "x2", "(2x)", "2 x spielen" am Ende einer Tab oder in einer eigenen Zeile → 2 (sonst 1) */
+  function repeatOf(str) {
+    const m = /(?:^|[\s|(\[])(?:[x×]\s?(\d{1,2})|(\d{1,2})\s?[x×])(?=$|[\s|)\].!,])/i.exec(str || '');
+    return m ? Math.max(1, Math.min(8, +(m[1] || m[2]))) : 1;
+  }
+  const isRepeatLine = l => !!l && l.trim().length <= 24 && repeatOf(l) > 1 && /^[\s([]*(?:play|spiele?n?|repeat|wdh\.?|wiederholen)?[\s:]*(?:[x×]\s?\d{1,2}|\d{1,2}\s?[x×])[\s)\].!]*(?:spielen|wiederholen|times|mal)?[\s)\].!]*$/i.test(l);
 
   /* Text → Lied-Objekt {title, artist, capo, tuning, sections:[{name, lines:[{lyric, chords:[{c,pos}]}|{tab}]}]} */
   /* Deutsche Akkordnamen (H, Fis, Es …) im Text? Sonst gilt B als englisches B (= H). */
@@ -80,20 +101,22 @@ window.Sheet = (function () {
     const normalize0 = normalize;
     // eslint-disable-next-line no-shadow
     const normalizeG = t => normalize0(t, german);
-    const rows = [];
+    const rows = [], srcRow = [];   // srcRow: Zeile im eingegebenen Text (für „Tab-Teil einfügen“)
     // "Capo: 2 · Tuning: E A D G B E · Key: Am" → einzelne Angaben
     const META = /^(?:capo|kapo|kapodaster|tuning|stimmung|key|tonart|difficulty|schwierigkeit|tempo|bpm|time|takt)\b/i;
-    text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n').forEach(l => {
+    text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n').forEach((l, ln) => {
       const parts = META.test(l.trim()) ? l.split(/\s+[·•|–—-]\s+|\s{3,}/) : [l];
       if (parts.length > 1 && parts.every(x => META.test(x.trim()))) rows.push(...parts.map(x => x.trim())); else rows.push(l);
+      while (srcRow.length < rows.length) srcRow.push(ln);
     });
     const song = { capo: 0, tuning: null, sections: [], bad: [], german, strum: null };
     const chordLineInfo = line => chordLineInfo0(line, isChord);
     const chordsWithPos = line => chordsWithPos0(line, normalizeG);
-    let sec = null;
-    const newSec = name => { sec = { name, lines: [] }; song.sections.push(sec); };
+    let sec = null, i = 0;
+    const secAt = new Map();
+    const newSec = name => { sec = { name, lines: [] }; song.sections.push(sec); secAt.set(sec, srcRow[i]); };
     const bad = new Set();
-    for (let i = 0; i < rows.length; i++) {
+    for (i = 0; i < rows.length; i++) {
       const raw = rows[i].replace(/\s+$/, '');
       const t = raw.trim();
       if (!t) continue;
@@ -132,10 +155,17 @@ window.Sheet = (function () {
       if ((m = /^\[([^\]]{1,40})\]$/.exec(t)) && !isChord(m[1])) { newSec(sectionName(m[1])); continue; }
       if ((m = /^((?:verse|strophe|chorus|refrain|bridge|intro|outro|pre-?chorus|interlude|solo|instrumental|zwischenspiel|vers)\s*\d*)\s*:?\s*$/i.exec(t))) { newSec(sectionName(m[1])); continue; }
       if (!sec) newSec('');
-      // Tab-Block
-      if (isTabLine(raw)) {
+      // Tab-Block (Hinweiszeilen wie "PM---" direkt darüber oder darunter gehören dazu)
+      const rowAt = k => rows[k] === undefined ? '' : rows[k].replace(/\s+$/, '');
+      if (isTabLine(raw) || (isTabNote(raw) && isTabLine(rowAt(i + 1)))) {
         const block = [raw];
-        while (i + 1 < rows.length && (isTabLine(rows[i + 1]) || (rows[i + 1].trim() && block.length % 6 !== 0 && /[-|]{4,}/.test(rows[i + 1])))) block.push(rows[++i].replace(/\s+$/, ''));
+        let n = isTabLine(raw) ? 1 : 0;
+        while (i + 1 < rows.length) {
+          const nx = rowAt(i + 1);
+          if (isTabLine(nx) || (nx.trim() && n % 6 !== 0 && !isTabNote(nx) && /[-|]{4,}/.test(nx))) n++;
+          else if (!isTabNote(nx)) break;
+          block.push(nx); i++;
+        }
         sec.lines.push({ tab: block.join('\n') });
         continue;
       }
@@ -153,7 +183,14 @@ window.Sheet = (function () {
       if (info) {
         info.bad.forEach(b => bad.add(b));
         const chords = chordsWithPos(raw);
-        const next = rows[i + 1] !== undefined ? rows[i + 1].replace(/\s+$/, '') : '';
+        const next = rowAt(i + 1);
+        // Akkorde direkt über einer Tab: Sie benennen die Griffe der Tab und bekommen beim Mitspielen keine eigene Zeit
+        if (isTabLine(next) || (isTabNote(next) && isTabLine(rowAt(i + 2)))) { sec.lines.push({ lyric: '', chords, over: true }); continue; }
+        if (!next.trim()) {
+          let j = i + 1;
+          while (j < rows.length && !rows[j].trim()) j++;
+          if (isTabLine(rowAt(j))) { sec.lines.push({ lyric: '', chords, over: false }); continue; }
+        }
         if (next.trim() && !chordLineInfo(next) && !isTabLine(next) && !/^\[.*\]$/.test(next.trim()) && !/^\{.*\}$/.test(next.trim())) {
           sec.lines.push({ lyric: next, chords });
           i++;
@@ -170,6 +207,7 @@ window.Sheet = (function () {
     }));
     song.sections = song.sections.filter(s => s.lines.length);
     song.bad = [...bad];
+    song.secRows = song.sections.map(x => secAt.get(x));
     return song;
   }
   function sectionName(n) {
@@ -358,20 +396,115 @@ window.Sheet = (function () {
     return `<div class="sl">${words.map(w => `<span class="w"><span class="c">${w.ch.map(x => chordTag(x.ch, x.k)).join('') || '&nbsp;'}</span><span class="t">${esc(w.text)}</span></span>`).join('')}</div>`;
   }
 
-  /* Zeitleiste fürs Mitspielen: [{chord, start, beats, li, k, sec}] */
-  function timeline(song, map, beatsPerChord) {
-    const ev = [];
-    let beat = 0, li = 0;
-    const flat = [];
+  /* Zeilen eines Abschnitts als [{html, li}]. Akkordnamen direkt über einer Tab stehen mit im Tab-Kasten,
+     genau über der Stelle, an der sie gelten. */
+  function sectionHtml(sec, map, si) {
+    const out = [];
+    sec.lines.forEach((l, li) => {
+      const nx = sec.lines[li + 1], pv = sec.lines[li - 1];
+      if (isOver(l, nx)) return;
+      let html = lineHtml(l, map, si + '-' + li);
+      if (l.tab && pv && isOver(pv, l)) {
+        let row = '', len = 0;
+        pv.chords.slice().sort((a, b) => a.pos - b.pos).forEach((ch, k) => {
+          const name = Music.displayChord(map(ch.c)), gap = Math.max(len ? 1 : 0, ch.pos - len);
+          row += ' '.repeat(gap) + `<b class="cc" data-l="${si}-${li - 1}" data-k="${k}">${UI.esc(name)}</b>`;
+          len += gap + name.length;
+        });
+        html = `<pre class="tabblock">${row}\n${UI.esc(l.tab)}</pre>`;
+      }
+      out.push({ html, li });
+    });
+    return out;
+  }
+  // Zeile nur mit Akkorden, direkt darunter eine Tab (nach einer Leerzeile sind es eigene Akkorde: over = false)
+  const isOver = (l, nx) => !!(l && !l.tab && l.chords && l.chords.length && !(l.lyric || '').trim() && l.over !== false && nx && nx.tab);
+
+  /* Tab-Teile eines Liedes: aufeinanderfolgende Tab-Zeilen eines Abschnitts gehören zusammen
+     (dazwischen dürfen Akkordnamen über der Tab, reiner Text und "x2" stehen, die brauchen keine eigene Zeit).
+     Ergebnis: [{n, si, sec, first, last, rows: [{i, li, tab, rep, over}], ascii}], i = Zeile im ganzen Lied, li = Zeile im Abschnitt. */
+  function tabGroups(song) {
+    const out = [];
+    let i0 = 0;
+    sectionsOf(song).forEach((s, si) => {
+      const L = s.lines;
+      const plain = l => !l.tab && !(l.chords && l.chords.length);
+      const over = li => isOver(L[li], L[li + 1]);
+      let g = null;
+      L.forEach((l, li) => {
+        if (l.tab) {
+          const ov = over(li - 1) ? li - 1 : -1;
+          if (!g) { g = { n: 0, si, sec: s.name, first: i0 + (ov >= 0 ? ov : li), rows: [] }; out.push(g); }
+          const tail = l.tab.split('\n').map(r => r.slice(r.lastIndexOf('|') + 1)).find(t => repeatOf(t) > 1);
+          g.rows.push({ i: i0 + li, li, tab: l.tab, rep: repeatOf(tail), over: ov >= 0 ? L[ov].chords : null });
+          g.last = i0 + li;
+        } else if (g && !over(li)) {
+          if (!plain(l)) g = null;
+          else if (isRepeatLine(l.lyric) && g.last === i0 + li - 1) { g.rows[g.rows.length - 1].rep = repeatOf(l.lyric); g.last = i0 + li; }
+        }
+      });
+      i0 += L.length;
+    });
+    const ok = out.filter(g => { g.ascii = g.rows.map(r => r.tab).join('\n\n'); return Tabs.parseAscii(g.ascii).events.length; });
+    ok.forEach((g, n) => { g.n = n; });
+    return ok;
+  }
+
+  /* Zeitleiste fürs Mitspielen: [{chord, start, beats, li, k, sec, si}] und, mit opt.tabs, dazwischen Tab-Teile
+     [{tab: true, n, start, beats, notes: [{start, dur, notes}], bars, rows: [{start, li}], labels: [{x, chord}]}].
+     opt: { tabs, bpb, shift (Halbtöne, um die die Bünde wandern), step: n => Notenwert oder 0 = automatisch } */
+  function timeline(song, map, beatsPerChord, opt = {}) {
+    const ev = [], flat = [];
+    let beat = 0;
     sectionsOf(song).forEach((s, si) => s.lines.forEach(l => { flat.push({ line: l, sec: s.name, si }); }));
-    flat.forEach((f, i) => {
+    const starts = new Map((opt.tabs ? tabGroups(song) : []).map(g => [g.first, g]));
+    for (let i = 0; i < flat.length; i++) {
+      const f = flat[i], g = starts.get(i);
+      if (g) {
+        const reps = g.rows.flatMap(r => Array(r.rep).fill(r));
+        const r = Tabs.forSong(reps.map(x => x.tab).join('\n\n'), { bpb: opt.bpb || 4, step: opt.step ? opt.step(g.n) : 0, shift: opt.shift || 0 });
+        // Der Tab-Teil beginnt auf der Eins: den letzten Akkord davor bis zum Taktende halten
+        const bpb = opt.bpb || 4, rest = beat % bpb;
+        if (rest > 1e-6) { ev[ev.length - 1].beats += bpb - rest; beat += bpb - rest; }
+        const rows = [], labels = [];
+        r.segs.forEach((sg, b) => {
+          const src = reps[sg.block];
+          if (!src) return;
+          if (!b || r.segs[b - 1].block !== sg.block) rows.push({ start: beat + r.bars[b], li: src.i });
+          const len = (b + 1 < r.bars.length ? r.bars[b + 1] : r.total) - r.bars[b];
+          (src.over || []).forEach(ch => {
+            if (ch.pos < sg.c0 - 1 && !(sg.firstInBlock && ch.pos < sg.c0)) return;
+            if (ch.pos >= sg.c0 + sg.w && !sg.lastInBlock) return;
+            // auf ganze Schläge runden; der erste Name im Takt gilt ab der Eins, wenn er in der ersten Hälfte steht
+            const at = beat + r.bars[b], last = labels[labels.length - 1];
+            let x = Math.max(0, Math.min(len - 0.5, Math.round((ch.pos - sg.c0) / sg.w * len)));
+            if (x < len / 2 && !(last && last.x >= at)) x = 0;
+            labels.push({ x: at + x, chord: map(ch.c) });
+          });
+        });
+        ev.push({ tab: true, n: g.n, start: beat, beats: r.total, li: g.rows[0].i, first: g.first, last: g.last, sec: f.sec, si: f.si, rows, labels,
+          notes: r.events.map(e => ({ start: beat + e.start, dur: e.dur, notes: e.notes })), bars: r.grid.map(b => beat + b) });
+        beat += r.total;
+        i = g.last;
+        continue;
+      }
       (f.line.chords || []).slice().sort((a, b) => a.pos - b.pos).forEach((ch, k) => {
         const beats = ch.beats || beatsPerChord;
-        ev.push({ chord: map(ch.c), start: beat, beats, li: i, k, sec: f.sec });
+        ev.push({ chord: map(ch.c), start: beat, beats, li: i, k, sec: f.sec, si: f.si });
         beat += beats;
       });
-    });
+    }
     return { events: ev, totalBeats: beat, flat };
+  }
+  /* Ablauf: Teile des Liedes in der Zeitleiste [{from (Index in events), start, beats, name, tab}] */
+  function parts(events) {
+    const out = [];
+    events.forEach((e, i) => {
+      const p = out[out.length - 1];
+      if (p && p.si === e.si && p.tab === !!e.tab) p.beats += e.beats;
+      else out.push({ from: i, start: e.start, beats: e.beats, si: e.si, tab: !!e.tab, name: e.sec || (e.tab ? 'Tab' : 'Akkorde') });
+    });
+    return out;
   }
 
   /* Lied als Text (zum Bearbeiten) */
@@ -398,5 +531,5 @@ window.Sheet = (function () {
     return out.trim();
   }
 
-  return { normalize, isChord, parse, looksGerman, sectionsOf, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, timeline, toText, sectionName };
+  return { normalize, isChord, parse, looksGerman, sectionsOf, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, sectionHtml, isTabLine, isRepeatLine, tabGroups, timeline, parts, toText, sectionName };
 })();
