@@ -1,7 +1,7 @@
 window.Views = window.Views || {};
 
 const M = Music;
-const TOPICS = [
+const BASE_TOPICS = [
   {
     id: 'basics', title: 'Gitarren-Grundlagen', icon: 'book', color: 'yellow',
     sub: 'Saiten, Bünde und Tabs lesen',
@@ -188,45 +188,78 @@ const TOPICS = [
   },
 ];
 
+/* Alle Kapitel in Lernreihenfolge, nach Gruppen. Die Kapitel aus data-theory.js bringen ihre Gruppe selbst mit. */
+const THEORY_ORDER = [
+  ['Grundlagen', ['basics', 'fretboard', 'rhythm', 'tabsigns', 'form', 'notes']],
+  ['Töne & Tonleitern', ['intervals', 'major', 'minor', 'penta']],
+  ['Akkorde', ['chords', 'colors', 'slash', 'movable']],
+  ['Lieder verstehen', ['keys', 'progs', 'capo', 'circle', 'blues']],
+  ['Gehör', ['ear', 'earprog']],
+];
+const TOPICS = THEORY_ORDER.flatMap(([group, ids]) => ids.map(id => Object.assign(BASE_TOPICS.concat(Theory.TOPICS).find(t => t.id === id), { group })));
+const THEORY_PASS = 70; // ab so viel Prozent gilt ein Kapitel als geschafft
+const topicBest = t => (Store.s.quiz[t.id] || {}).best || 0;
+
 Views.theory = function (el) {
   const { ICON } = UI;
-  el.innerHTML = `<p class="muted small" style="margin-top:0">Jedes Thema beginnt mit einer kurzen Erklärung, dann folgen 10 Aufgaben.</p>
-    <div class="grid2">${TOPICS.map(t => {
-      const st = Store.s.quiz[t.id];
-      return `<a class="tile" href="#/theory/${t.id}"><div class="ic ${t.color}">${ICON[t.icon]}</div><b>${t.title}</b><span>${t.sub}</span>
-        ${st ? `<div class="bar" style="margin-top:auto"><i style="width:${st.best}%"></i></div><span>Bestes: ${st.best} %</span>` : ''}</a>`;
-    }).join('')}</div>`;
+  const passed = TOPICS.filter(t => topicBest(t) >= THEORY_PASS).length;
+  const next = TOPICS.find(t => topicBest(t) < THEORY_PASS);
+  const tile = t => {
+    const st = Store.s.quiz[t.id];
+    return `<a class="tile" href="#/theory/${t.id}"><div class="ic ${t.color}">${ICON[t.icon]}</div><b>${t.title}</b><span>${t.sub}</span>
+      ${st ? `<div class="bar" style="margin-top:auto"><i style="width:${st.best}%"></i></div><span>Bestes: ${st.best} %</span>` : ''}</a>`;
+  };
+  el.innerHTML = `<p class="muted small" style="margin-top:0">Jedes Kapitel beginnt mit einer kurzen Erklärung, dann folgen 10 Aufgaben. Ab ${THEORY_PASS} % gilt es als geschafft.</p>
+    <div class="card"><div class="row small"><b class="grow">${passed} von ${TOPICS.length} Kapiteln geschafft</b></div>
+      <div class="bar" style="margin-top:8px"><i style="width:${100 * passed / TOPICS.length}%"></i></div></div>
+    ${next ? `<a class="list-item" href="#/theory/${next.id}" style="border-color:var(--accent);margin-top:12px"><div class="ic ${next.color}">${ICON[next.icon]}</div>
+      <div class="meta"><b>Weiter mit: ${next.title}</b><span>${next.sub}</span></div></a>` : ''}
+    ${THEORY_ORDER.map(([group]) => `<h2>${group}</h2><div class="grid2">${TOPICS.filter(t => t.group === group).map(tile).join('')}</div>`).join('')}`;
 };
 
 Views.quiz = function (el, [id], ctx) {
   const topic = TOPICS.find(t => t.id === id);
   if (!topic) { el.innerHTML = '<p>Thema nicht gefunden.</p>'; return; }
-  ctx.setTitle(topic.title);
+  ctx.setTitle(topic.short || topic.title);
   const N = 10;
-  let i = 0, right = 0, cur = null;
+  let i = 0, right = 0, cur = null, seen = new Set(), autoTimer = 0;
+  // Die Theorie geht immer von der Standardstimmung aus, auch wenn im Stimmgerät eine andere gewählt ist
+  M.setTuning('standard');
+
+  // Keine Frage doppelt in einer Runde, soweit das Thema genug hergibt. Höraufgaben dürfen sich wiederholen, sonst verrät die Liste die Antwort.
+  function fresh() {
+    let q = topic.gen();
+    const id = x => x.q + '|' + x.answer + '|' + (x.board || x.html || '');
+    for (let k = 0; k < 30 && !q.autoplay && seen.has(id(q)); k++) q = topic.gen();
+    seen.add(id(q));
+    return q;
+  }
+  const practice = () => topic.practice ? `<h2>Auf der Gitarre</h2>${topic.practice().map(p => `<a class="list-item" href="${p.link}"><div class="ic green">${UI.ICON.chord}</div><div class="meta"><b>${p.title}</b><span>${p.sub}</span></div></a>`).join('')}` : '';
 
   function intro() {
     el.innerHTML = `<div class="lesson" style="font-size:15.5px">${typeof topic.lesson === 'function' ? topic.lesson() : topic.lesson}</div>
-      <button class="btn primary block" id="go">10 Aufgaben starten</button>`;
-    el.querySelector('#go').onclick = () => { AudioEngine.ensure(); next(); };
+      <button class="btn primary block" id="go">10 Aufgaben starten</button>${practice()}`;
+    el.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => Theory.play(topic.examples[b.dataset.ex]()));
+    el.querySelector('#go').onclick = () => { AudioEngine.ensure(); Theory.stop(); next(); window.scrollTo(0, 0); };
   }
 
   function next() {
     if (i >= N) return done();
-    cur = topic.gen();
+    cur = fresh();
     const many = cur.options.length;
     el.innerHTML = `
       <div class="row small"><span class="muted">Aufgabe ${i + 1} von ${N}</span><span class="grow"></span><span style="color:var(--good)">${right} richtig</span></div>
       <div class="bar" style="margin:8px 0 4px"><i style="width:${100 * i / N}%"></i></div>
       <div class="quiz-q">${cur.q}</div>
       ${cur.board ? `<div class="${/class="staff"/.test(cur.board) ? 'staffbox' : 'fretboard'}">${cur.board}</div>` : ''}
+      ${cur.html ? `<div class="quiz-pic">${cur.html}</div>` : ''}
       ${cur.play ? `<div class="center" style="margin-bottom:14px"><button class="btn ghost" id="pl">${UI.ICON.sound} ${cur.autoplay ? 'Nochmal anhören' : 'Anhören'}</button></div>` : ''}
       <div class="answers ${cur.wide ? '' : many === 2 ? '' : many >= 5 ? 'three' : ''}" style="${cur.wide ? 'grid-template-columns:1fr' : ''}">
         ${cur.options.map(o => `<button class="ans" data-o="${UI.esc(o)}">${UI.esc(o)}</button>`).join('')}
       </div>
       <div class="feedback" id="fb"></div>
       <button class="btn primary block hidden" id="nx">Weiter</button>`;
-    if (cur.play) { el.querySelector('#pl').onclick = cur.play; if (cur.autoplay) setTimeout(cur.play, 250); }
+    if (cur.play) { el.querySelector('#pl').onclick = cur.play; if (cur.autoplay) autoTimer = setTimeout(cur.play, 250); }
     el.querySelectorAll('.ans').forEach(b => b.onclick = () => answer(b));
   }
 
@@ -238,12 +271,14 @@ Views.quiz = function (el, [id], ctx) {
     el.querySelector('#fb').innerHTML = `<div style="color:${ok ? 'var(--good)' : 'var(--bad)'}">${ok ? 'Richtig! ✓' : 'Nicht ganz.'}</div><div class="small muted" style="margin-top:6px;font-weight:500">${cur.explain}</div>`;
     const nx = el.querySelector('#nx');
     nx.classList.remove('hidden');
-    nx.onclick = () => { i++; next(); };
+    nx.onclick = () => { clearTimeout(autoTimer); Theory.stop(); i++; next(); };
     if (cur.play && !cur.autoplay && ok) cur.play();
   }
 
   function done() {
     Store.recordQuiz(topic.id, right, N);
+    const at = TOPICS.indexOf(topic);
+    const follow = TOPICS.slice(at + 1).concat(TOPICS.slice(0, at)).find(t => topicBest(t) < THEORY_PASS);
     const pct = Math.round(100 * right / N);
     const bonus = pct === 100 ? 10 : pct >= 70 ? 5 : 0;
     Store.addXp(bonus);
@@ -251,9 +286,11 @@ Views.quiz = function (el, [id], ctx) {
       ${UI.ring(pct / 100, pct + ' %', pct >= 70 ? 'var(--good)' : 'var(--accent)').replace('class="ring"', 'class="ring" style="margin:0 auto 10px"')}
       <h2>${pct === 100 ? 'Perfekt! 🌟' : pct >= 70 ? 'Sehr gut!' : 'Weiter üben!'}</h2>
       <p class="muted">${right} von ${N} richtig${bonus ? ` · Bonus +${bonus} XP` : ''}</p>
-      <div class="row"><a class="btn ghost grow" href="#/theory">Themen</a><button class="btn primary grow" id="again">Nochmal</button></div></div>`;
-    el.querySelector('#again').onclick = () => { i = 0; right = 0; next(); };
+      <div class="row"><a class="btn ghost grow" href="#/theory">Themen</a><button class="btn primary grow" id="again">Nochmal</button></div>
+      ${follow && pct >= THEORY_PASS ? `<a class="btn ghost block" style="margin-top:10px" href="#/theory/${follow.id}">Nächstes Kapitel: ${follow.title}</a>` : ''}</div>${practice()}`;
+    el.querySelector('#again').onclick = () => { i = 0; right = 0; seen = new Set(); next(); };
   }
 
   intro();
+  return () => { clearTimeout(autoTimer); Theory.stop(); M.setTuning(Store.s.settings.tuning); };
 };

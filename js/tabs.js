@@ -81,7 +81,12 @@ window.Tabs = (function () {
      Taktstriche zählen als Takte: Jeder Takt bekommt eine ganze Zahl von Schritten. So holpert der Rhythmus
      an den Taktstrichen nicht, auch wenn vor oder nach dem Strich ein Füllstrich steht (z. B. |-0-1-2-3-|). */
   // Tab-Zeile: Taktstrich, mindestens drei Striche (auch einzeln, z. B. e|0-2-3-5-|) und keine Wörter
-  function isTabRow(l) { return /[|]/.test(l) && (l.match(/[-–]/g) || []).length >= 3 && !/[a-zA-Z]{4,}/.test(l.replace(/^\s*[a-zA-Z]{1,2}/, '')); }
+  function isTabRow(l) {
+    l = cutTail(l);
+    return /[|]/.test(l) && (l.match(/[-–]/g) || []).length >= 3 && !/[a-zA-Z]{4,}/.test(l.replace(/^\s*[a-zA-Z]{1,2}/, '')) && !/^\s*P\.?M\b/i.test(l);
+  }
+  // Text hinter dem letzten Taktstrich (z. B. "x2") gehört nicht zu den Tönen
+  function cutTail(l) { const k = l.lastIndexOf('|'); return k > 3 && !/[-–]/.test(l.slice(k)) ? l.slice(0, k + 1) : l; }
   function parseAscii(text, stepBeats = 0.5) {
     const rows = String(text || '').replace(/\r/g, '').split('\n');
     const blocks = [];
@@ -94,14 +99,15 @@ window.Tabs = (function () {
     }
     // 1) In Takte (Segmente zwischen Taktstrichen) zerlegen; Spalten ohne Taktstriche zählen
     const segs = [];
-    blocks.forEach(blk => {
-      const lines = blk.map(l => { const k = l.indexOf('|'); return (k >= 0 && k < 4 ? l.slice(k + 1) : l.replace(/^\s*[a-zA-Z]?\s*/, '')).replace(/–/g, '-'); });
+    blocks.forEach((blk, block) => {
+      const k0 = blk[0].indexOf('|'), left = k0 >= 0 && k0 < 4 ? k0 + 1 : 0;   // Spalte im Text, an der die Tab beginnt
+      const lines = blk.map(cutTail).map(l => { const k = l.indexOf('|'); return (k >= 0 && k < 4 ? l.slice(k + 1) : l.replace(/^\s*[a-zA-Z]?\s*/, '')).replace(/–/g, '-'); });
       const L = Math.max(...lines.map(l => l.length));
-      let seg = { w: 0, cols: [] };
-      const close = () => { if (seg.w > 0) segs.push(seg); seg = { w: 0, cols: [] }; };
+      let seg = { w: 0, cols: [], block, c0: left };
+      const close = c => { if (seg.w > 0) segs.push(seg); seg = { w: 0, cols: [], block, c0: left + c + 1 }; };
       for (let c = 0; c < L; c++) {
         const chars = lines.map(l => l[c] || '-');
-        if (chars.every(ch => ch === '|' || ch === ' ')) { if (chars.some(ch => ch === '|')) close(); continue; }
+        if (chars.every(ch => ch === '|' || ch === ' ')) { if (chars.some(ch => ch === '|')) close(c); continue; }
         const notes = [];
         lines.forEach((l, r) => {
           const ch = l[c];
@@ -114,12 +120,12 @@ window.Tabs = (function () {
         if (notes.length) seg.cols.push({ c: seg.w, notes });
         seg.w++;
       }
-      close();
+      close(L);
     });
     // leere Takte am Anfang und Ende weglassen
     while (segs.length && !segs[0].cols.length) segs.shift();
     while (segs.length && !segs[segs.length - 1].cols.length) segs.pop();
-    if (!segs.length) return { events: [], total: 0, bars: [], segSteps: [] };
+    if (!segs.length) return { events: [], total: 0, bars: [], segSteps: [], segs: [] };
     // 2) Raster: häufigster Abstand zwischen zwei Tönen innerhalb eines Taktes
     const gaps = {};
     segs.forEach(sg => { for (let i = 1; i < sg.cols.length; i++) { const g = sg.cols[i].c - sg.cols[i - 1].c; gaps[g] = (gaps[g] || 0) + 1; } });
@@ -146,13 +152,16 @@ window.Tabs = (function () {
         else ev.push({ start, notes: cl.notes });
         lastU = u;
       });
-      const n = Math.max(1, Math.floor((sg.w - phase) / unit + 0.3), Math.floor(lastU) + 1);
+      let n = Math.max(1, Math.floor((sg.w - phase) / unit + 0.3), Math.floor(lastU) + 1);
+      // |-0-1-2-3-4-5-6--| (16 Spalten, letzter Platz leer) sind 8 Schritte, nicht 7
+      const m = sg.w / unit;
+      if (n % 4 && n % 3 && m === n + 1 && (m % 4 === 0 || m % 3 === 0)) n = m;
       segSteps.push(n);
       t += n;
     });
     const total = t * stepBeats;
     ev.forEach((e, i) => { e.dur = (i + 1 < ev.length ? ev[i + 1].start : total) - e.start; });
-    return { events: ev, total, bars, segSteps, unitCols: unit };
+    return { events: ev, total, bars, segSteps, unitCols: unit, segs };
   }
 
   /* Takte als [Anfang, Ende] in Schlägen: aus den Taktstrichen der Tab, sonst nach Taktart.
@@ -185,6 +194,80 @@ window.Tabs = (function () {
     const ok = [0.25, 0.5, 1, 1 / 3, 1 / 6].find(x => Math.abs(x - step) < 1e-6);
     return ok ? { step: ok, perBar: +n } : null;
   }
+
+  /* Wie guessStep, aber immer mit Ergebnis: sonst der Notenwert, mit dem ein typischer Takt der Tab
+     am besten in einen Takt des Liedes passt (auch bei nur einem Takt oder ungleich breiten Takten). */
+  function autoStep(r, bpb) {
+    const g = guessStep(r, bpb);
+    if (g && g.step >= 0.25) return g.step;
+    const ss = (r.segSteps || []).slice();
+    if (ss.length > 2) ss.pop();
+    if (!ss.length) return 0.5;
+    const n = ss.sort((a, b) => a - b)[ss.length >> 1];
+    return [0.5, 0.25, 1, 1 / 3].map(x => [x, Math.abs(Math.log(x * n / bpb))]).sort((a, b) => a[1] - b[1])[0][0];
+  }
+
+  /* Bünde um n Halbtöne verschieben (anderes Capo oder andere Tonart). Reicht das Griffbrett nach unten nicht,
+     wandert ein Ton auf die nächsttiefere Saite, sonst eine Oktave höher (die Erkennung nimmt beide Oktaven). */
+  function shiftNotes(notes, n) {
+    if (!n) return notes.map(x => ({ s: x.s, f: x.f }));
+    const used = new Set(notes.filter(x => x.f + n >= 0).map(x => x.s));
+    return notes.map(x => {
+      let s = x.s, f = x.f + n;
+      if (f < 0) {
+        const up = s < 6 ? Music.OPEN_STRINGS[6 - s] - Music.OPEN_STRINGS[5 - s] : 0;
+        if (s < 6 && !used.has(s + 1) && f + up >= 0) { s++; f += up; used.add(s); } else f += 12;
+      }
+      return { s, f };
+    });
+  }
+
+  /* Tab-Teil für ein Lied vorbereiten: Notenwert erkennen und jeden Takt der Tab an die Takte des Liedes anpassen,
+     damit danach die Akkorde wieder genau auf der Eins einsetzen. Kurzer erster Takt = Auftakt (Pause davor),
+     etwas zu kurzer Takt = am Ende aufgefüllt, etwas zu breiter Takt = gekürzt bzw. gestaucht. */
+  function forSong(ascii, { bpb = 4, step = 0, shift = 0 } = {}) {
+    const st = step || autoStep(parseAscii(ascii, 0.5), bpb);
+    const r = parseAscii(ascii, st);
+    if (!r.events.length) return null;
+    const N = r.bars.length, len = r.bars.map((b, i) => (i + 1 < N ? r.bars[i + 1] : r.total) - b);
+    const typical = len.slice().sort((a, b) => a - b)[N >> 1];
+    const bars = [], events = [];
+    let t = 0;
+    len.forEach((l, i) => {
+      const x0 = r.bars[i], whole = Math.max(1, Math.round(l / bpb)) * bpb;
+      let scale = 1, off = 0, L = l;
+      if (i === 0 && N > 1 && l < bpb * 0.7 && typical > bpb * 0.9) { off = bpb - l; L = bpb; }
+      else if (l < whole && whole - l <= bpb * 0.3 + 1e-6) L = whole;
+      else if (l > whole && l - whole <= bpb * 0.3 + 1e-6) {
+        const lastAt = Math.max(-1, ...r.events.filter(e => e.start < x0 + l - 1e-6).map(e => e.start - x0));
+        if (lastAt > whole - st / 2 - 1e-6) scale = whole / l;
+        L = whole;
+      }
+      bars.push(t);
+      r.events.forEach(e => { if (e.start >= x0 - 1e-6 && e.start < x0 + l - 1e-6) events.push({ start: t + off + (e.start - x0) * scale, notes: shiftNotes(e.notes, shift) }); });
+      t += L;
+    });
+    const total = Math.ceil(t / bpb - 1e-6) * bpb;
+    events.forEach((e, i) => {
+      e.dur = (i + 1 < events.length ? events[i + 1].start : total) - e.start;
+      e.notes.forEach(n => { n.midi = midiOf(n.s, n.f); });
+    });
+    const segs = r.segs.map((s, i) => ({ block: s.block, c0: s.c0, w: s.w, firstInBlock: !i || r.segs[i - 1].block !== s.block, lastInBlock: i === r.segs.length - 1 || r.segs[i + 1].block !== s.block }));
+    // Taktstriche zum Zeichnen: lange Abschnitte ohne Taktstrich in Takte teilen
+    const grid = bars.flatMap((b, i) => {
+      const L = (i + 1 < N ? bars[i + 1] : total) - b, k = L / bpb;
+      return Number.isInteger(+k.toFixed(6)) ? Array.from({ length: Math.round(k) }, (_, j) => b + j * bpb) : [b];
+    });
+    return { events, total, bars, grid, step: st, segs };
+  }
+
+  /* Passt der gehörte Ton zu einem der Töne dieses Ereignisses? (Oktave egal, capo = Bund des Capos) */
+  function matches(e, p, capo = 0) {
+    if (!p || !p.freq || p.clarity < 0.82) return false;
+    const m = Math.round(69 + 12 * Math.log2(p.freq / Store.s.settings.a4)) - capo;
+    return e.notes.some(n => m === n.midi || Math.abs(m - n.midi) === 12);
+  }
+  const noteText = e => e.notes.map(n => `${Music.stringLabel(6 - n.s)}-Saite ${n.f === 0 ? 'leer' : 'Bund ' + n.f}`).join(' + ');
 
   function load(piece) {
     const r = piece.ascii ? parseAscii(piece.ascii, piece.step || 0.5) : parseCompact(piece);
@@ -221,5 +304,5 @@ window.Tabs = (function () {
     return lines.join('\n\n');
   }
 
-  return { load, parseAscii, parseCompact, toAscii, barBounds, guessStep, midiOf };
+  return { load, parseAscii, parseCompact, toAscii, cutTail, barBounds, guessStep, autoStep, forSong, matches, noteText, midiOf };
 })();
