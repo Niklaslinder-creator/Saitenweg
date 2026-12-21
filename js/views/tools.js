@@ -31,7 +31,7 @@ PRACTICE['detect'] = function (el, ctx) {
     const ch = AudioEngine.chroma();
     const lvl = p ? p.rms : 0;
     el.querySelector('#dMeter').style.width = Math.min(100, Math.sqrt(lvl) * 320) + '%';
-    if (!ch || !p || lvl < 0.006) { hist = []; return; }
+    if (!ch || !p || lvl < AudioEngine.gate()) { hist = []; return; }
     const sh = Music.tuningShift();
     // Einzelton? (klare Tonhöhe, Chroma von einer Tonklasse dominiert)
     // Eine Saite hat eine sehr klare Tonhöhe (YIN-Klarheit nahe 1), ein Akkord nicht

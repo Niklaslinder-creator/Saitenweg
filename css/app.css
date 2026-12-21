@@ -431,3 +431,19 @@ body.welcome-mode main { padding-top: calc(24px + var(--safe-t)); }
 
 .fretboard.wide svg { width: 760px; max-width: none; }
 .fretboard.wide { -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+
+/* Stimmgerät: Verlauf, Pegel mit Schwelle, ausklingende Anzeige */
+.tuner-trace { position: relative; width: 100%; max-width: 380px; margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); overflow: hidden; }
+.tuner-trace canvas { display: block; }
+.tuner-trace .tt-lbl { position: absolute; left: 8px; font-size: 10px; color: var(--muted); font-weight: 700; pointer-events: none; }
+.tuner-trace .tt-hi { top: 3px; }
+.tuner-trace .tt-lo { bottom: 3px; }
+.tuner-trace .tt-now { right: 8px; left: auto; top: 3px; }
+.tuner .note-big, .tuner .hz, .gauge #needle { transition: opacity .4s, color .2s; }
+.tuner.stale .note-big, .tuner.stale .hz { opacity: .45; }
+.tuner.stale .gauge #needle { opacity: .4; }
+.tuner-level { width: 100%; max-width: 380px; margin-top: 8px; }
+.meter.gated { position: relative; overflow: visible; }
+.meter.gated i { border-radius: 99px; transition: width .06s linear; }
+.meter.gated i.below { background: var(--muted); opacity: .6; }
+.meter.gated b { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); opacity: .55; border-radius: 2px; }

@@ -100,11 +100,11 @@ PRACTICE['echo'] = function (el, ctx) {
     el.querySelector('#eFb').innerHTML = '<span class="muted">Hör gut zu …</span>';
     // aktuellen Ton während des Vorspielens zeigen (nur mit Hilfe)
     seq.forEach((p, i) => setTimeout(() => {
-      if (!el.isConnected) return;
+      if (!el.querySelector('#eBoard')) return;
       if (S.help) el.querySelector('#eBoard').innerHTML = board([{ s: 6 - p.s, f: p.f, label: String(i + 1) }]);
     }, (0.05 + i * gap) * 1000));
     setTimeout(() => {
-      if (!el.isConnected) return;
+      if (!el.querySelector('#eBoard')) return;
       el.querySelector('#eBoard').innerHTML = board();
       UI.micGate(el.querySelector('#eFb'), 'Damit die App hört, was du nachspielst.', () => {
         listening = true; dots();
@@ -122,7 +122,7 @@ PRACTICE['echo'] = function (el, ctx) {
       listening = false; streak = 0; rounds++;
       el.querySelector('#eFb').innerHTML = `<span style="color:var(--bad)">Ton ${i + 1} war <b>${Music.midiName(target.midi)}</b>, du hast <b>${Music.midiName(m)}</b> gespielt.</span> <span class="muted">So geht's:</span>`;
       el.querySelector('#eBoard').innerHTML = board(seq.map((p, k) => ({ s: 6 - p.s, f: p.f, label: String(k + 1), color: k === i ? 'var(--bad)' : 'var(--blue)' })));
-      setTimeout(() => { if (el.isConnected) { el.querySelector('#ePlay').innerHTML = `${ICON.play} Nochmal vorspielen`; } }, 50);
+      setTimeout(() => { if (el.querySelector('#ePlay')) { el.querySelector('#ePlay').innerHTML = `${ICON.play} Nochmal vorspielen`; } }, 50);
       return;
     }
     if (got.length === seq.length) {
@@ -134,7 +134,7 @@ PRACTICE['echo'] = function (el, ctx) {
       el.querySelector('#eFb').innerHTML = `<span style="color:var(--good)">✓ Perfekt nachgespielt! +${xp} XP</span>`;
       UI.vibrate(40);
       if (streak % 2 === 0 && S.len < 10) { S.len++; save(); el.querySelector('#lenV').textContent = S.len; }
-      setTimeout(() => { if (!el.isConnected) return; newSeq(); playSeq(); }, 1600);
+      setTimeout(() => { if (!el.querySelector('#eBoard')) return; newSeq(); playSeq(); }, 1600);
     }
   }
   let lastT = 0;

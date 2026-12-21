@@ -2,8 +2,8 @@
    Alles läuft lokal im Browser über die Web Audio API. */
 window.AudioEngine = (function () {
   let ctx = null;
-  let micStream = null, micSource = null, pitchAn = null, chromaAn = null;
-  let timeBuf = null, freqBuf = null;
+  let micStream = null, micSource = null, hpFilter = null, lpFilter = null, pitchAn = null, onsetAn = null, chromaAn = null;
+  let timeBuf = null, onsetBuf = null, freqBuf = null;
   const pluckCache = new Map();
 
   function ensure() {
@@ -28,20 +28,33 @@ window.AudioEngine = (function () {
       audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
     });
     micSource = ctx.createMediaStreamSource(micStream);
+    // Hochpass gegen Rumpeln, Trittschall und Gleichanteil (tiefster Gitarrenton Drop C ≈ 65 Hz)
+    hpFilter = ctx.createBiquadFilter();
+    hpFilter.type = 'highpass'; hpFilter.frequency.value = 45; hpFilter.Q.value = 0.6;
+    micSource.connect(hpFilter);
+    // Tiefpass nur für die Tonhöhe: Gitarren-Grundtöne liegen unter 1,4 kHz, das Rauschen darüber fliegt raus
+    lpFilter = ctx.createBiquadFilter();
+    lpFilter.type = 'lowpass'; lpFilter.frequency.value = 2000; lpFilter.Q.value = 0.707;
+    hpFilter.connect(lpFilter);
     pitchAn = ctx.createAnalyser();
     pitchAn.fftSize = 4096;
+    onsetAn = ctx.createAnalyser();
+    onsetAn.fftSize = 4096;
     chromaAn = ctx.createAnalyser();
     chromaAn.fftSize = 16384;
     chromaAn.smoothingTimeConstant = 0.6;
-    micSource.connect(pitchAn);
-    micSource.connect(chromaAn);
+    lpFilter.connect(pitchAn);
+    hpFilter.connect(onsetAn);
+    hpFilter.connect(chromaAn);
     timeBuf = new Float32Array(pitchAn.fftSize);
+    onsetBuf = new Float32Array(onsetAn.fftSize);
     freqBuf = new Float32Array(chromaAn.frequencyBinCount);
     return true;
   }
   function stopMic() {
     if (micStream) micStream.getTracks().forEach(t => t.stop());
-    micStream = null; micSource = null; pitchAn = null; chromaAn = null;
+    micStream = null; micSource = null; hpFilter = null; lpFilter = null; pitchAn = null; onsetAn = null; chromaAn = null;
+    det.trackF = 0; det.cache = null;
   }
   // Mikrofon gilt nur als aktiv, solange die Spur wirklich läuft (iOS beendet sie z. B. im Hintergrund)
   function micActive() {
@@ -49,57 +62,124 @@ window.AudioEngine = (function () {
     return !!micStream;
   }
 
-  function gate() {
-    // Empfindlichkeit 0..1 -> RMS-Schwelle
-    const s = Store.s.settings.sensitivity;
-    return 0.02 - s * 0.017; // 0.02 (unempfindlich) .. 0.003 (sehr empfindlich)
+  /* ---------- Pegel & Rauschboden ----------
+     Statt einer festen Schwelle misst die App laufend das Grundrauschen im Raum.
+     Ein neuer Ton muss sich nur deutlich davon abheben. Ein Ton, der schon erkannt wurde,
+     wird beim Ausklingen bis fast ins Rauschen weiterverfolgt (Hysterese). */
+  const det = { nf: 0.0015, lastT: 0, trackF: 0, trackT: -1, cache: null, cacheT: -1 };
+  function levels() {
+    const s = Store.s.settings.sensitivity;           // 0..1
+    const abs = 0.0035 - s * 0.003;                   // absolute Untergrenze: 0.0035 .. 0.0005
+    const k = 4.5 - s * 2.5;                          // Abstand zum Rauschen: 4.5x .. 2x
+    return { on: Math.max(abs, det.nf * k), hold: Math.max(abs * 0.4, det.nf * 2) };
+  }
+  function gate() { return levels().on; }
+  // alte, feste Schwelle: nur noch für die Anschlag-Erkennung im Rhythmus-Trainer
+  function legacyGate() { return 0.02 - Store.s.settings.sensitivity * 0.017; }
+  function updateNoise(rms, pitched, now) {
+    const dt = Math.min(0.25, Math.max(0, now - det.lastT));
+    det.lastT = now;
+    if (rms < det.nf) det.nf += (rms - det.nf) * Math.min(1, dt * 6);   // schnell nach unten
+    else if (!pitched) det.nf *= Math.exp(dt * 0.2);                     // langsam nach oben (~20 %/s)
+    det.nf = Math.min(0.004, Math.max(0.0002, det.nf));
   }
 
-  /* YIN-Tonhöhenerkennung. Gibt {freq, clarity, rms} oder null zurück. */
-  function detectPitch() {
-    if (!pitchAn) return null;
-    pitchAn.getFloatTimeDomainData(timeBuf);
-    const buf = timeBuf, sr = ctx.sampleRate;
-    let rms = 0;
-    for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
-    rms = Math.sqrt(rms / buf.length);
-    if (rms < gate()) return { freq: 0, clarity: 0, rms };
-
-    const tauMin = Math.floor(sr / 1400);
-    const tauMax = Math.min(Math.floor(sr / 60), Math.floor(buf.length / 2));
-    const W = buf.length - tauMax;
-    const d = new Float32Array(tauMax + 1);
-    for (let tau = 1; tau <= tauMax; tau++) {
-      let sum = 0;
-      for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; sum += x * x; }
-      d[tau] = sum;
-    }
-    // kumulative mittlere Normierung
-    let run = 0;
+  /* ---------- YIN-Tonhöhenerkennung ----------
+     Rechnet auf halber Abtastrate (4x schneller, dadurch flüssige 60 Bilder/s) und verfeinert
+     das Ergebnis danach auf voller Rate. Gibt {freq, clarity} oder null zurück. */
+  let dsBuf = null, dBuf = null;
+  function yin(buf, sr, minF, maxF) {
+    const n = buf.length >> 1, sr2 = sr / 2;
+    if (!dsBuf || dsBuf.length !== n) { dsBuf = new Float32Array(n); dBuf = new Float32Array(n); }
+    const x = dsBuf;
+    // Tiefpass [1 2 1]/4 und jeden zweiten Wert nehmen; Gleichanteil abziehen
+    let mean = 0;
+    for (let i = 0; i < buf.length; i++) mean += buf[i];
+    mean /= buf.length;
+    x[0] = buf[0] - mean;
+    for (let i = 1; i < n; i++) x[i] = 0.25 * buf[2 * i - 1] + 0.5 * buf[2 * i] + 0.25 * buf[2 * i + 1] - mean;
+    const tauMin = Math.max(2, Math.floor(sr2 / maxF));
+    const tauMax = Math.min(Math.ceil(sr2 / minF), (n >> 1) - 2);
+    const W = n - tauMax - 1;
+    const d = dBuf;
     d[0] = 1;
-    for (let tau = 1; tau <= tauMax; tau++) { run += d[tau]; d[tau] = d[tau] * tau / (run || 1); }
+    let run = 0;
+    for (let tau = 1; tau <= tauMax + 1; tau++) {
+      let sum = 0;
+      for (let i = 0; i < W; i++) { const v = x[i] - x[i + tau]; sum += v * v; }
+      run += sum;
+      d[tau] = run ? sum * tau / run : 1;   // kumulative mittlere Normierung
+    }
     const TH = 0.15;
     let tau = -1;
     for (let t = tauMin; t <= tauMax; t++) {
-      if (d[t] < TH) {
-        while (t + 1 <= tauMax && d[t + 1] < d[t]) t++;
-        tau = t; break;
-      }
+      if (d[t] < TH) { while (t + 1 <= tauMax && d[t + 1] < d[t]) t++; tau = t; break; }
     }
     if (tau < 0) {
-      // kein Wert unter Schwelle: globales Minimum nehmen, aber als unklar markieren
+      // keine klare Periode: bestes Minimum nehmen ...
       let min = 1e9;
       for (let t = tauMin; t <= tauMax; t++) if (d[t] < min) { min = d[t]; tau = t; }
-      if (min > 0.35) return { freq: 0, clarity: 0, rms };
+      if (min > 0.45) return null;
+      // ... aber prüfen, ob ein Bruchteil davon fast genauso gut passt (sonst Oktavfehler nach unten)
+      for (let k = 4; k >= 2; k--) {
+        const c = Math.round(tau / k);
+        if (c - 2 < tauMin) continue;
+        let m = c;
+        for (let t = c - 2; t <= c + 2; t++) if (d[t] < d[m]) m = t;
+        if (d[m] < min + 0.1 && d[m] <= d[m - 1] && d[m] <= d[m + 1]) { tau = m; break; }
+      }
     }
-    // parabolische Interpolation
-    let better = tau;
-    if (tau > 1 && tau < tauMax) {
-      const a = d[tau - 1], b = d[tau], c = d[tau + 1];
-      const den = a + c - 2 * b;
-      if (den) better = tau + (a - c) / (2 * den);
+    const clarity = 1 - d[tau];
+    // parabolische Interpolation auf halber Rate
+    let t2 = tau;
+    { const a = d[tau - 1], b = d[tau], c = d[tau + 1], den = a + c - 2 * b; if (den > 0) t2 = tau + (a - c) / (2 * den); }
+    // Verfeinern auf voller Rate: rohe Differenzfunktion um 2*t2 herum
+    const c0 = Math.round(t2 * 2), Wf = buf.length - c0 - 4;
+    if (Wf < 256) return { freq: sr2 / t2, clarity };
+    const df = [];
+    for (let t = c0 - 3; t <= c0 + 3; t++) {
+      let sum = 0;
+      for (let i = 0; i < Wf; i++) { const v = buf[i] - buf[i + t]; sum += v * v; }
+      df.push(sum);
     }
-    return { freq: sr / better, clarity: 1 - d[tau], rms };
+    let m = 1;
+    for (let j = 2; j <= 5; j++) if (df[j] < df[m]) m = j;
+    let off = 0;
+    { const a = df[m - 1], b = df[m], c = df[m + 1], den = a + c - 2 * b; if (den > 0) off = (a - c) / (2 * den); }
+    const period = c0 - 3 + m + Math.max(-0.5, Math.min(0.5, off));
+    return { freq: sr / period, clarity };
+  }
+
+  /* Tonhöhe des Mikrofons. Gibt {freq, clarity, rms, held, gate} zurück (freq 0 = kein klarer Ton).
+     held = true: leiser, ausklingender Ton, der vorher schon sicher erkannt wurde. */
+  function detectPitch() {
+    if (!pitchAn) return null;
+    const pnow = performance.now();
+    if (det.cache && pnow - det.cacheT < 6) return det.cache;   // mehrfacher Aufruf im selben Bild
+    pitchAn.getFloatTimeDomainData(timeBuf);
+    const buf = timeBuf, sr = ctx.sampleRate, now = ctx.currentTime;
+    let rms = 0;
+    for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+    rms = Math.sqrt(rms / buf.length);
+    const L = levels();
+    const tracking = det.trackF > 0 && now - det.trackT < 0.3;
+    let freq = 0, clarity = 0, held = false;
+    if (rms >= (tracking ? L.hold : L.on)) {
+      const r = yin(buf, sr, 55, 1400);
+      if (r) {
+        const near = tracking && Math.abs(1200 * Math.log2(r.freq / det.trackF)) < 70;
+        if (rms >= L.on && r.clarity >= 0.55) { freq = r.freq; clarity = r.clarity; held = near && rms < L.on * 1.5; }
+        else if (near && r.clarity >= 0.5) { freq = r.freq; clarity = r.clarity; held = true; }
+        if (freq && (clarity >= 0.75 || held)) {
+          det.trackF = near ? det.trackF * 0.6 + freq * 0.4 : freq;
+          det.trackT = now;
+        }
+      }
+    }
+    updateNoise(rms, freq > 0 && clarity >= 0.7, now);
+    det.cache = { freq, clarity, rms, held, gate: L.on, floor: det.nf };
+    det.cacheT = pnow;
+    return det.cache;
   }
 
   /* Chroma-Vektor (12 Tonklassen) aus dem Spektrum */
@@ -151,7 +231,7 @@ window.AudioEngine = (function () {
     const ch = chroma();
     const p = detectPitch();
     const level = p ? p.rms : 0;
-    if (!ch || level < gate() * 1.3) return { score: 0, best: null, ok: false, level };
+    if (!ch || level < gate()) return { score: 0, best: null, ok: false, level };
     const tp0 = Music.parseChord(target);
     if (!tp0) return { score: 0, best: null, ok: false, level };
     // Bei "Halbton tiefer" usw. klingt ein C-Griff wie H: Zielakkord entsprechend verschieben
@@ -276,17 +356,17 @@ window.AudioEngine = (function () {
   let onset = { lastT: 0, avg: 0, lastOnset: -1, warm: true };
   function resetOnsets() { onset = { lastT: ctx ? ctx.currentTime : 0, avg: 0, lastOnset: -1, warm: true }; }
   function pollOnsets(minLevel) {
-    if (!pitchAn) return [];
-    if (minLevel === undefined) minLevel = gate() * 0.5;
-    pitchAn.getFloatTimeDomainData(timeBuf);
-    const N = timeBuf.length, sr = ctx.sampleRate, now = ctx.currentTime, B = 128, out = [];
+    if (!onsetAn) return [];
+    if (minLevel === undefined) minLevel = legacyGate() * 0.5;
+    onsetAn.getFloatTimeDomainData(onsetBuf);
+    const N = onsetBuf.length, sr = ctx.sampleRate, now = ctx.currentTime, B = 128, out = [];
     for (let i = 0; i + B <= N; i += B) {
       const tEnd = now - (N - i - B) / sr;
       if (tEnd <= onset.lastT + 1e-5) continue;
       onset.lastT = tEnd;
       // Energie der ersten Differenz (betont den Anschlag-Transienten gegenüber dem Nachklingen)
       let e = 0;
-      for (let k = Math.max(1, i); k < i + B; k++) { const v = timeBuf[k] - timeBuf[k - 1]; e += v * v; }
+      for (let k = Math.max(1, i); k < i + B; k++) { const v = onsetBuf[k] - onsetBuf[k - 1]; e += v * v; }
       e = Math.sqrt(e / B);
       if (!onset.warm && e > minLevel && e > onset.avg * 1.5 && tEnd - onset.lastOnset > 0.07) {
         out.push({ t: tEnd - B / sr, level: e });
@@ -298,5 +378,5 @@ window.AudioEngine = (function () {
     return out;
   }
 
-  return { ensure, startMic, stopMic, micActive, detectPitch, chroma, matchChord, chordScore, playMidi, strum, strumAt, createClock, click, resetOnsets, pollOnsets, get ctx() { return ctx; }, get stream() { return micStream; } };
+  return { ensure, startMic, stopMic, micActive, detectPitch, gate, levels, chroma, matchChord, chordScore, playMidi, strum, strumAt, createClock, click, resetOnsets, pollOnsets, get ctx() { return ctx; }, get stream() { return micStream; } };
 })();
