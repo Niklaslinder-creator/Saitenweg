@@ -1,7 +1,19 @@
 window.Views = window.Views || {};
 
 function allTabs() { return TABS.concat(window.SCALES || [], Store.s.myTabs || []); }
-function findTab(id) { return allTabs().find(t => t.id === id); }
+/* Tab aus einem Lied (z. B. Intro-Riff im Chord-Sheet): id = st_<Nummer>_<Lied-id> */
+function songTab(id) {
+  const m = /^st_(\d+)_(.+)$/.exec(id);
+  const s = m && findSong(m[2]);
+  if (!s) return null;
+  const list = [];
+  Sheet.sectionsOf(s).forEach(sec => sec.lines.forEach(l => { if (l.tab) list.push({ tab: l.tab, sec: sec.name }); }));
+  const t = list[+m[1]];
+  if (!t) return null;
+  return { id, title: s.title + ' · ' + (t.sec || 'Tab'), artist: s.artist, bpm: s.bpm || 80, bpb: Math.min(6, Math.max(3, s.bpb || 4)), step: 0.5, ascii: t.tab, song: s.id,
+    desc: 'Aus dem Lied. Passt der Rhythmus nicht, stell das Tempo kleiner. Die Tab zeigt nur, welche Töne nacheinander kommen.' };
+}
+function findTab(id) { return allTabs().find(t => t.id === id) || songTab(id); }
 
 Views.picking = function (el) {
   const { esc, ICON } = UI;
@@ -19,7 +31,9 @@ Views.picking = function (el) {
     <h2>Stücke</h2>${TABS.filter(t => t.artist !== 'Übung').map(row).join('')}
     <h2>Meine Tabs</h2>${mine.map(row).join('')}
     <a class="list-item" href="#/picking-new" style="border-style:dashed"><div class="cover" style="background:var(--card2);color:var(--accent);font-size:28px">+</div>
-      <div class="meta"><b>Tab einfügen</b><span>Text-Tab (z. B. von Ultimate Guitar) einfügen und üben</span></div></a>`;
+      <div class="meta"><b>Tab einfügen</b><span>Text-Tab einfügen und üben</span></div></a>
+    <a class="list-item" href="#/songs/new" style="border-style:dashed"><div class="cover" style="background:var(--card2);color:var(--accent)">${ICON.camera}</div>
+      <div class="meta"><b>Tab aus Screenshot</b><span>Unter „Lied hinzufügen“ Screenshots auswählen, die App liest die Tab aus</span></div></a>`;
 };
 
 Views.pickingPlay = function (el, [id], ctx) {

@@ -1,4 +1,6 @@
-/* Anschlagmuster (Strumming Patterns): Achtel-Raster. D = Abschlag, U = Aufschlag, x = abgedämpft, - = Pause */
+/* Anschlagmuster (Strumming Patterns).
+   Ein Muster ist ein Raster pro Takt: Länge = Schläge × Unterteilung (2 = Achtel, 3 = Triolen, 4 = Sechzehntel).
+   D = Abschlag, U = Aufschlag, x = abgedämpft (Chuck), B = Basston, b = Wechselbass, - = Pause (Hand schwingt weiter). */
 window.Strum = (function () {
   const PATTERNS = [
     { id: 'pop', bpb: 4, p: 'D-DU-UDU', name: 'Pop/Folk-Klassiker', desc: 'Das Muster für hunderte Songs' },
@@ -10,38 +12,220 @@ window.Strum = (function () {
     { id: 'country', bpb: 4, p: 'D-DUD-DU', name: 'Country', desc: 'Federnder Groove' },
     { id: 'chuck', bpb: 4, p: 'D-xU-UxU', name: 'Mit Dämpfer', desc: 'x = Saiten mit der Hand abdämpfen' },
     { id: 'offbeat', bpb: 4, p: '-U-U-U-U', name: 'Offbeat/Reggae', desc: 'Nur auf das „und“' },
+    { id: 'boom', bpb: 4, p: 'B-D-b-D-', name: 'Bass-Schlag', desc: 'Basston, Schlag, Wechselbass, Schlag' },
+    { id: 'boom2', bpb: 4, p: 'B-DUb-DU', name: 'Boom-Chicka', desc: 'Basston, dann ab-auf (Country, Folk)' },
+    { id: 'six16', bpb: 4, p: 'D-D-D-DU-UD-DU-U', name: '16tel-Groove', desc: 'Sechzehntel: schnelles Pendeln, viele Aufschläge' },
+    { id: 'funk16', bpb: 4, p: 'D-DUxUDUD-DUxUDU', name: '16tel mit Dämpfer', desc: 'Sechzehntel mit Chuck auf 2 und 4' },
     { id: 'waltz', bpb: 3, p: 'D-D-D-', name: 'Walzer', desc: 'Drei Abschläge' },
     { id: 'waltz2', bpb: 3, p: 'D-DUDU', name: 'Walzer mit Aufschlägen', desc: 'Klassisch im 3/4' },
+    { id: 'waltzb', bpb: 3, p: 'B-D-D-', name: 'Walzer mit Basston', desc: 'Bass, Schlag, Schlag' },
     { id: 'six8', bpb: 3, p: 'D-DUD-', name: '6/8-Gefühl', desc: 'Wiegend' },
     { id: 'march2', bpb: 2, p: 'D-DU', name: 'Zweier', desc: 'Für 2/4-Takt' },
+    { id: 'polka', bpb: 2, p: 'B-D-', name: 'Polka', desc: 'Bass und Schlag im 2/4-Takt' },
     { id: 'six', bpb: 6, p: 'D-D-DUD-D-DU', name: 'Sechser', desc: 'Für 6/4-Takt' },
   ];
-  const COUNTS = { 2: '1+2+', 3: '1+2+3+', 4: '1+2+3+4+', 6: '1+2+3+4+5+6+' };
+  const SUB_COUNT = { 1: [''], 2: ['', '+'], 3: ['', '+', 'a'], 4: ['', 'e', '+', 'e'] };
+  const VALID = /^[DUxXBb-]+$/;
 
+  const subOf = pat => Math.max(1, Math.round(pat.p.length / (pat.bpb || 4)));
   function forBpb(bpb) { return PATTERNS.filter(p => p.bpb === bpb); }
   function get(id, bpb) { return PATTERNS.find(p => p.id === id && (!bpb || p.bpb === bpb)) || forBpb(bpb || 4)[0] || PATTERNS[0]; }
   function defaultFor(bpb) { return bpb === 3 ? 'waltz2' : bpb === 2 ? 'march2' : bpb === 6 ? 'six' : 'pop'; }
+  function valid(p, bpb) {
+    if (!p || !VALID.test(p) || !bpb) return false;
+    const sub = p.length / bpb;
+    return Number.isInteger(sub) && sub >= 1 && sub <= 4;
+  }
 
-  const GLYPH = { D: '↓', U: '↑', x: '✕', X: '✕', '-': '' };
+  /* Text → Raster. Zwei Schreibweisen:
+     1. Raster mit Pausen: "D-DU-UDU", "D . D U . U D U" (jedes Zeichen ein Achtel bzw. Sechzehntel)
+     2. Gruppen wie in vielen Chord-Sheets: "D DU UDU", "↓ ↓↑ ↑↓↑", "down down-up up-down-up".
+        Dann gilt die Pendel-Regel: Abschläge fallen auf den Schlag, Aufschläge auf das „und“. */
+  function fromText(str, bpb = 4, sub0) {
+    if (!str) return null;
+    let s = String(str).trim()
+      .replace(/[↓⬇⇓]/g, 'D').replace(/[↑⬆⇑]/g, 'U').replace(/[✕×✖]/g, 'x');
+    const words = /\b(?:down|up|ab|auf|runter|hoch|chuck|mute|bass)\b/i.test(s);
+    s = s.replace(/\b(?:down|ab|runter)\b/gi, 'D').replace(/\b(?:up|auf|hoch)\b/gi, 'U')
+      .replace(/\b(?:chuck|mute)\b/gi, 'x').replace(/\bbass\b/gi, 'B')
+      .replace(/d/g, 'D').replace(/u/g, 'U').replace(/X/g, 'x');
+    if (words) s = s.replace(/([DUxBb])\s*-\s*(?=[DUxBb])/g, '$1');
+    s = s.replace(/[|,;]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!s) return null;
+    // Raster-Schreibweise: enthält Pausenzeichen
+    if (/[-._]/.test(s)) {
+      const p = s.replace(/[._]/g, '-').replace(/\s+/g, '');
+      if (!VALID.test(p)) return null;
+      for (const sub of sub0 ? [sub0] : [2, 4, 3, 1]) if (p.length === bpb * sub) return p;
+      // Mehrere Takte geschrieben? Nur den ersten nehmen
+      for (const sub of [2, 4]) if (p.length % (bpb * sub) === 0) return p.slice(0, bpb * sub);
+      // Zu kurz: auffüllen
+      if (p.length < bpb * 2) return p.padEnd(bpb * 2, '-');
+      if (p.length < bpb * 4) return p.padEnd(bpb * 4, '-');
+      return null;
+    }
+    const strokes = s.replace(/\s+/g, '');
+    if (!VALID.test(strokes)) return null;
+    for (const sub of sub0 ? [sub0] : [2, 4]) {
+      const r = pendulum(strokes, bpb * sub);
+      if (r) return r;
+    }
+    return null;
+  }
+  function pendulum(strokes, slots) {
+    let out = '';
+    for (const c of strokes) {
+      const wantDown = c !== 'U';
+      // Abschläge (auch Dämpfer und Basstöne) auf gerade Positionen, Aufschläge auf ungerade
+      while (out.length < slots && (out.length % 2 === 0) !== wantDown) out += '-';
+      if (out.length >= slots) return null;
+      out += c;
+    }
+    return out.padEnd(slots, '-');
+  }
+
+  /* Raster → lesbare Pfeile, z. B. "↓ – ↓↑ – ↑↓↑" */
+  const GLYPH = { D: '↓', U: '↑', x: '✕', X: '✕', B: 'B', b: 'b', '-': '' };
+  function arrows(p) {
+    return p.split('').map(c => c === '-' ? '·' : GLYPH[c]).join(' ');
+  }
+
+  /* Leichtere Varianten automatisch ableiten (Achtel, nur Abschläge, Viertel) */
+  function easier(p, bpb) {
+    const sub = p.length / bpb;
+    let q = p;
+    if (sub === 4) q = p.split('').filter((c, i) => i % 2 === 0).map((c, j) => j % 2 && c === 'D' ? 'U' : c).join('');
+    else if (sub === 3) q = Array.from({ length: bpb }, (_, k) => p[k * 3] + p[k * 3 + 2]).join('');
+    else if (sub === 1) q = p.split('').map(c => c + '-').join('');
+    const downs = q.split('').map(c => c === 'U' ? '-' : c === 'x' ? 'D' : c).join('');
+    const quarters = Array.from({ length: bpb }, (_, k) => /[Bb]/.test(q[k * 2]) ? q[k * 2] : 'D').join('-') + '-';
+    const out = [];
+    [q, downs, quarters].forEach(x => { if (x !== p && !out.includes(x) && /[DUBbx]/.test(x)) out.push(x); });
+    return out;
+  }
+
   function html(pat, active = -1) {
-    const counts = (COUNTS[pat.bpb] || '').split('');
-    return `<div class="strum">${pat.p.split('').map((c, i) => `<div class="sc ${c === '-' ? 'rest' : c === 'U' ? 'up' : c === 'x' ? 'mute' : 'down'} ${i === active ? 'on' : ''}" data-i="${i}">
+    const sub = subOf(pat);
+    const counts = [];
+    for (let b = 0; b < pat.bpb; b++) SUB_COUNT[sub].forEach((c, k) => counts.push(k === 0 ? String(b + 1) : c));
+    const cls = c => c === '-' ? 'rest' : c === 'U' ? 'up' : c === 'x' || c === 'X' ? 'mute' : c === 'B' || c === 'b' ? 'bass' : 'down';
+    return `<div class="strum ${sub >= 4 ? 'dense' : ''}">${pat.p.split('').map((c, i) => `<div class="sc ${cls(c)} ${i === active ? 'on' : ''} ${sub > 1 && i % sub === 0 ? 'beat' : ''}" data-i="${i}">
       <span class="g">${GLYPH[c] || ''}</span><span class="n">${counts[i] || ''}</span></div>`).join('')}</div>`;
+  }
+
+  /* Einen Anschlag spielen: Basstöne zupfen, sonst schlagen. Bei Mustern mit Basston klingen
+     die Schläge nur auf den hohen Saiten. */
+  function play(c, midis, t, gain, withBass) {
+    if (!midis || !midis.length || c === '-') return;
+    if (c === 'B' || c === 'b') {
+      AudioEngine.playMidi(c === 'B' ? midis[0] : altBass(midis), Math.max(0, t - AudioEngine.ctx.currentTime), gain * 1.5);
+      return;
+    }
+    AudioEngine.strumAt(withBass && c === 'D' && midis.length > 4 ? midis.slice(2) : midis, c, t, gain);
+  }
+  function altBass(midis) {
+    const root = midis[0] % 12;
+    const fifth = midis.slice(1, 4).find(m => (m - root + 120) % 12 === 7);
+    return fifth || midis[1] || midis[0];
   }
 
   /* Muster in Schleife abspielen. getMidis(barIndex) liefert die Töne des Akkords. */
   function player({ pattern, bpm, getMidis, onStep }) {
-    const slots = pattern.p.length;
+    const slots = pattern.p.length, sub = subOf(pattern);
     const clock = AudioEngine.createClock({
-      bpm, beatsPerBar: pattern.bpb, subdiv: 2,
-      onSchedule: (k, t) => {
-        const c = pattern.p[k % slots];
-        if (c !== '-') AudioEngine.strumAt(getMidis(Math.floor(k / slots)), c, t, 0.38);
-      },
+      bpm, beatsPerBar: pattern.bpb, subdiv: sub,
+      onSchedule: (k, t) => play(pattern.p[k % slots], getMidis(Math.floor(k / slots)), t, 0.38, /[Bb]/.test(pattern.p)),
       onBeat: k => onStep && onStep(k % slots, Math.floor(k / slots)),
     });
     return clock.start();
   }
 
-  return { PATTERNS, forBpb, get, defaultFor, html, player };
+  /* ---------- Rhythmus-Varianten eines Liedes ----------
+     Lied-Daten: rhythms: [{ label, p, desc, parts: { Refrain: '…' } }, …]. Die erste ist das Original. */
+  function optionsFor(song) {
+    const bpb = song.bpb || 4;
+    let list = (song.rhythms || []).filter(r => valid(r.p, bpb)).map((r, i) => ({
+      key: 'r' + i, label: r.label || (i === 0 ? 'Original' : 'Variante ' + i), desc: r.desc || '', orig: i === 0, src: r.src || '',
+      parts: [{ sec: '', p: r.p }].concat(Object.entries(r.parts || {}).filter(([, p]) => valid(p, bpb)).map(([sec, p]) => ({ sec, p }))),
+    }));
+    if (!list.length) {
+      const base = song.pattern ? get(song.pattern, bpb) : get(defaultFor(bpb), bpb);
+      list = [{ key: 'r0', label: 'Vorschlag', desc: base.desc + '. Das Original-Muster kannst du beim Bearbeiten festlegen.', orig: false, guess: true, parts: [{ sec: '', p: base.p }] }];
+    }
+    // Leichtere Variante ergänzen, falls keine angegeben
+    if (list.length === 1) {
+      const e = easier(list[0].parts[0].p, bpb);
+      if (e.length) list.push({ key: 'auto1', label: 'Leichter', desc: 'Automatisch vereinfacht: weniger Aufschläge', parts: [{ sec: '', p: e[e.length > 1 ? 1 : 0] }] });
+    }
+    return list;
+  }
+  function libOption(id, bpb) {
+    const p = get(id, bpb);
+    return { key: 'lib:' + p.id, label: p.name, desc: p.desc, lib: true, parts: [{ sec: '', p: p.p }] };
+  }
+  function resolve(song, key) {
+    const bpb = song.bpb || 4;
+    if (key && key.startsWith('lib:')) return libOption(key.slice(4), bpb);
+    const list = optionsFor(song);
+    return list.find(o => o.key === key) || list[0];
+  }
+  const secKey = n => String(n || '').toLowerCase().replace(/\d+/g, '').replace(/chorus/, 'refrain').replace(/verse|vers\b/, 'strophe').trim();
+  /* Muster für einen Abschnitt (z. B. "Refrain 2" → Teil "Refrain") */
+  function partFor(opt, secName, bpb) {
+    const k = secKey(secName);
+    const part = (k && opt.parts.find(x => x.sec && (secKey(x.sec) === k || k.startsWith(secKey(x.sec))))) || opt.parts[0];
+    return { p: part.p, bpb, name: opt.label, sec: part.sec };
+  }
+
+  /* Muster vorspielen: 1 Takt einzählen (nicht spielen, dabei wird die Mikrofon-Verzögerung gemessen),
+     dann `bars` Takte das Muster spielen. Ergebnis: Raster, Richtung nach der Pendel-Regel
+     (auf dem Schlag ab, dazwischen auf). */
+  function capture({ bpm, bpb, sub = 2, bars = 4, onBeat, onDone }) {
+    AudioEngine.ensure();
+    AudioEngine.resetOnsets();
+    const slots = bpb * sub, slotDur = 60 / bpm / sub, ci = bpb * sub, total = bars * slots;
+    const clicks = [], onsets = [], ciOnsets = [];
+    let firstT = 0, endT = 0, raf = 0, done = false, cal = null;
+    const clock = AudioEngine.createClock({
+      bpm, beatsPerBar: bpb, subdiv: sub, clicks: false,
+      onSchedule: (k, t) => {
+        if (k % sub === 0 && k < ci + total) { AudioEngine.click(t, (k / sub) % bpb === 0, true); clicks.push(t); }
+        if (k === ci) firstT = t;
+        if (k === ci + total) endT = t;
+      },
+      onBeat: k => { if (!done && k % sub === 0 && k < ci + total) onBeat && onBeat(k / sub - bpb, k < ci); },
+    }).start();
+    function calibrate() {
+      const pairs = [];
+      clicks.filter(t => t < firstT).forEach(t => { const o = ciOnsets.find(x => x.t > t - 0.01 && x.t < t + 0.3); if (o) pairs.push({ d: o.t - t, level: o.level }); });
+      if (pairs.length < 3) return null;
+      const ds = pairs.map(x => x.d).sort((a, b) => a - b);
+      if (ds[ds.length - 1] - ds[0] > 0.03) return null;
+      return { lat: ds[ds.length >> 1], level: Math.max(...pairs.map(x => x.level)) };
+    }
+    function finish() {
+      done = true; clock.stop(); cancelAnimationFrame(raf);
+      const lat = cal ? cal.lat : 0.06;
+      const hits = new Array(slots).fill(0);
+      onsets.forEach(o => {
+        if (cal && o.level < cal.level * 1.6 && clicks.some(t => Math.abs(o.t - (t + cal.lat)) < 0.02)) return;
+        const rel = (o.t - lat - firstT) / slotDur, idx = Math.round(rel);
+        if (Math.abs(rel - idx) > 0.4 || idx < 0 || idx >= total) return;
+        hits[idx % slots]++;
+      });
+      const need = Math.max(1, Math.ceil(bars / 2));
+      const p = hits.map((h, i) => h >= need ? (i % 2 === 0 ? 'D' : 'U') : '-').join('');
+      onDone && onDone(/[DU]/.test(p) ? p : null, { hits, calibrated: !!cal, strokes: onsets.length });
+    }
+    (function loop() {
+      if (done) return;
+      raf = requestAnimationFrame(loop);
+      AudioEngine.pollOnsets().forEach(o => { if (!firstT || o.t < firstT - slotDur * 0.5) ciOnsets.push(o); else onsets.push(o); });
+      if (firstT && cal === null && AudioEngine.ctx.currentTime > firstT) cal = calibrate() || false;
+      if (endT && AudioEngine.ctx.currentTime > endT + 0.3) finish();
+    })();
+    return { stop() { if (!done) { done = true; clock.stop(); cancelAnimationFrame(raf); } } };
+  }
+
+  return { PATTERNS, forBpb, get, defaultFor, valid, fromText, arrows, easier, html, play, player, subOf, optionsFor, resolve, partFor, libOption, capture };
 })();

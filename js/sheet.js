@@ -43,7 +43,7 @@ window.Sheet = (function () {
   const isChord = t => !!normalize(t);
 
   const NOISE = /^(\|+|-+|\/+|x\d+|\(x\d+\)|\d+x|N\.?C\.?|\*+|%|:|\.{2,}|\(|\))$/i;
-  function chordLineInfo(line) {
+  function chordLineInfo0(line, isChord) {
     const toks = line.trim().split(/\s+/).filter(Boolean);
     if (!toks.length) return null;
     const real = toks.filter(t => !NOISE.test(t));
@@ -53,7 +53,7 @@ window.Sheet = (function () {
     return { good, bad: real.filter(t => !isChord(t)) };
   }
   // Akkordzeile → [{c, pos}] mit Spaltenposition
-  function chordsWithPos(line) {
+  function chordsWithPos0(line, normalize) {
     const out = [];
     const re = /\S+/g;
     let m;
@@ -70,9 +70,20 @@ window.Sheet = (function () {
   const isTabLine = l => TAB_RE.test(l) && /-{3,}/.test(l) && /[|]/.test(l);
 
   /* Text → Lied-Objekt {title, artist, capo, tuning, sections:[{name, lines:[{lyric, chords:[{c,pos}]}|{tab}]}]} */
+  /* Deutsche Akkordnamen (H, Fis, Es …) im Text? Sonst gilt B als englisches B (= H). */
+  function looksGerman(text) {
+    return /(^|[\s\[(|])(H(?:m|7|maj7?|sus[24]?|dim|add9|6)?|[CDFGA]is(?:m|7)?|[EA]s(?:m|7)?|[DGCF]es(?:m|7)?)(?=$|[\s\])/|])/m.test(text);
+  }
   function parse(text) {
+    const german = looksGerman(text);
+    const isChord = t => !!normalize(t, german);
+    const normalize0 = normalize;
+    // eslint-disable-next-line no-shadow
+    const normalizeG = t => normalize0(t, german);
     const rows = text.replace(/\r/g, '').replace(/\t/g, '    ').split('\n');
-    const song = { capo: 0, tuning: null, sections: [], bad: [] };
+    const song = { capo: 0, tuning: null, sections: [], bad: [], german, strum: null };
+    const chordLineInfo = line => chordLineInfo0(line, isChord);
+    const chordsWithPos = line => chordsWithPos0(line, normalizeG);
     let sec = null;
     const newSec = name => { sec = { name, lines: [] }; song.sections.push(sec); };
     const bad = new Set();
@@ -84,7 +95,23 @@ window.Sheet = (function () {
       let m;
       if ((m = /^(?:capo|kapo|kapodaster)\s*[:\-]?\s*(\d{1,2})/i.exec(t)) || (m = /^(?:capo|kapo)\s*(?:on|im|auf)?\s*(\d{1,2})/i.exec(t))) { song.capo = +m[1]; continue; }
       if (/^(?:capo|kapo)\b.*\b(no|kein|none)\b/i.test(t)) continue;
-      if ((m = /^(?:tuning|stimmung)\s*[:\-]\s*(.+)$/i.exec(t))) { song.tuning = guessTuning(m[1]); continue; }
+      if ((m = /^(?:tuning|stimmung)\s*[:\-]?\s+(.+)$/i.exec(t)) || (m = /^(?:tuning|stimmung)\s*[:\-]\s*(.+)$/i.exec(t))) { song.tuning = guessTuning(m[1]); continue; }
+      if (/^(?:key|tonart|difficulty|schwierigkeit|author|autor|level)\s*[:\-]/i.test(t)) continue;
+      if ((m = /^(?:time(?: signature)?|takt(?:art)?|\{time)\s*[:\-]?\s*([2346])\s*\/\s*(4|8)\}?$/i.exec(t))) { song.bpb = m[2] === '8' ? (+m[1] === 6 ? 2 : +m[1] === 3 ? 3 : 4) : +m[1]; continue; }
+      if ((m = /^(\d{2,3})\s*bpm$/i.exec(t))) { song.bpm = +m[1]; continue; }
+      // Anschlagmuster: "Strumming: D DU UDU", "Anschlag: ↓ ↓↑ ↑↓↑", "Strum pattern - DDUUDU"
+      if ((m = /^(?:strumming(?:\s*pattern)?|strum(?:\s*pattern)?|pattern|rhythm|rhythmus|anschlag(?:smuster)?|schlagmuster|schlagrhythmus)\s*(?:\(([^)]*)\))?\s*[:\-]\s*(.+)$/i.exec(t))) {
+        const name = sec && sec.name ? sec.name : (m[1] || '');
+        song.strum = song.strum || { main: null, parts: {} };
+        if (name) song.strum.parts[name] = m[2].trim(); else song.strum.main = m[2].trim();
+        continue;
+      }
+      // Zeile nur aus Pfeilen / D und U mit mindestens einem Aufschlag
+      if (/^[DUdu↓↑xX\s\-.|]+$/.test(t) && /[Uu↑]/.test(t) && (t.match(/[DUdu↓↑xX]/g) || []).length >= 3) {
+        song.strum = song.strum || { main: null, parts: {} };
+        if (sec && sec.name) song.strum.parts[sec.name] = t; else song.strum.main = song.strum.main || t;
+        continue;
+      }
       if (/^(?:half step down|halbton tiefer)/i.test(t)) { song.tuning = 'half-down'; continue; }
       if ((m = /^(?:title|titel)\s*:\s*(.+)$/i.exec(t)) || (m = /^\{(?:title|t):\s*(.+)\}$/i.exec(t))) { song.title = m[1].trim(); continue; }
       if ((m = /^(?:artist|interpret|künstler)\s*:\s*(.+)$/i.exec(t)) || (m = /^\{(?:artist|subtitle|st):\s*(.+)\}$/i.exec(t))) { song.artist = m[1].trim(); continue; }
@@ -108,7 +135,7 @@ window.Sheet = (function () {
       if (/\[[A-H][^\]]{0,10}\]/.test(raw) && (raw.match(/\[([^\]]+)\]/g) || []).every(x => isChord(x.slice(1, -1)))) {
         const chords = []; let lyric = '';
         raw.split(/(\[[^\]]+\])/).forEach(part => {
-          if (/^\[.*\]$/.test(part)) chords.push({ c: normalize(part.slice(1, -1)), pos: lyric.length });
+          if (/^\[.*\]$/.test(part)) chords.push({ c: normalizeG(part.slice(1, -1)), pos: lyric.length });
           else lyric += part;
         });
         sec.lines.push({ lyric, chords });
@@ -358,5 +385,5 @@ window.Sheet = (function () {
     return out.trim();
   }
 
-  return { normalize, isChord, parse, sectionsOf, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, timeline, toText, sectionName };
+  return { normalize, isChord, parse, looksGerman, sectionsOf, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, timeline, toText, sectionName };
 })();

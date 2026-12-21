@@ -1,19 +1,26 @@
-/* Offline-Cache: die App funktioniert nach dem ersten Öffnen auch ohne Internet. */
-const CACHE = 'saitenweg-v5';
+/* Offline-Cache: die App funktioniert nach dem ersten Öffnen auch ohne Internet.
+   Die Texterkennung (vendor/tesseract, ca. 5 MB) wird nicht vorab geladen, sondern beim ersten Gebrauch
+   (dann landet sie über den fetch-Handler ebenfalls im Cache). */
+const CACHE = 'saitenweg-v6';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/scales.js', 'js/notation.js',
+  'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/data-rhythms.js', 'js/ocr.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/scales.js', 'js/notation.js',
   'js/views/home.js', 'js/views/tuner.js', 'js/views/songs.js', 'js/views/practice.js', 'js/views/theory.js', 'js/views/picking.js', 'js/views/scales.js', 'js/views/rhythm.js', 'js/views/routine.js', 'js/views/record.js', 'js/views/tools.js', 'js/app.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && !k.startsWith('saitenweg-vendor')).map(k => caches.delete(k)))));
   self.clients.claim();
 });
-// Netzwerk zuerst (damit Updates sofort ankommen), sonst Cache
+// Netzwerk zuerst (damit Updates sofort ankommen), sonst Cache.
+// Ausnahme: die Texterkennung in vendor/ ändert sich nie, die kommt direkt aus dem Cache.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  if (e.request.url.includes('/vendor/')) {
+    e.respondWith(caches.open('saitenweg-vendor-1').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
+    return;
+  }
   e.respondWith(
     fetch(e.request).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }))
