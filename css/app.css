@@ -337,6 +337,27 @@ body.welcome-mode main { padding-top: calc(24px + var(--safe-t)); }
 .strum .sc.up .g { color: var(--blue); }
 .strum .sc.mute .g { color: var(--bad); font-size: 18px; }
 .strum .sc.on { background: var(--accent-soft2); transform: translateY(-2px); }
+.strum .sc.bass .g { color: var(--good); font-size: 17px; font-family: Georgia, serif; }
+.strum .sc.beat { box-shadow: inset 2px 0 0 var(--line); }
+.strum.dense { gap: 2px; }
+.strum.dense .sc { padding: 6px 0 4px; border-radius: 7px; }
+.strum.dense .sc .g { font-size: 16px; height: 20px; line-height: 20px; }
+.strum.dense .sc .n { font-size: 9.5px; }
+.strum.dense .sc.bass .g { font-size: 13px; }
+.patpart { border-radius: 12px; padding: 2px; }
+.patpart + .patpart { margin-top: 10px; }
+.patpart.sel { background: var(--accent-soft); }
+.patlbl { font-size: 12px; font-weight: 700; color: var(--muted); margin: 2px 4px 6px; text-transform: uppercase; letter-spacing: .04em; }
+.chip.ghostchip { background: transparent; border-style: dashed; color: var(--muted); }
+.chip.small { padding: 6px 11px; font-size: 13px; }
+.pated { border-top: 1px solid var(--line); padding-top: 12px; }
+.pated-grid .sc { cursor: pointer; min-height: 52px; }
+.pated-grid .sc.rest .g::after { content: '·'; color: var(--muted); opacity: .6; }
+.pated-grid.placeholder { opacity: .45; }
+.tabwrap { margin: 6px 0 10px; }
+.tabwrap .tabblock { margin-bottom: 6px; }
+.ocrprog { margin-top: 12px; }
+label.btn.disabled { opacity: .5; pointer-events: none; }
 .patmini .strum .sc { padding: 4px 0 3px; }
 .patmini .strum .sc .g { font-size: 16px; height: 20px; line-height: 20px; }
 .patmini .strum .sc .n { font-size: 10px; }

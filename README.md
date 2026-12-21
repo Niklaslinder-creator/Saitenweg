@@ -2,7 +2,8 @@
 
 Eine Lern-App für Gitarre, ähnlich wie Strum: Lieder mitspielen, Fingerpicking nach Tabs, Tonleitern,
 Akkorde üben, Noten lesen, Theorie lernen, Gitarre stimmen. Die App hört über das Mikrofon zu und erkennt
-Töne und Akkorde. **Alles läuft lokal im Browser** – keine Anmeldung, kein Server, keine KI-Verbindung.
+Töne und Akkorde. **Alles läuft lokal im Browser** – keine Anmeldung, kein Server, keine KI-Verbindung
+(auch die Screenshot-Erkennung läuft direkt auf dem Gerät).
 Dein Fortschritt wird nur auf deinem Gerät gespeichert.
 
 ## Am iPhone
@@ -32,8 +33,8 @@ Oder einfach den GitHub-Pages-Link oben im Browser öffnen.
 | Bereich   | Funktionen |
 |-----------|-----------|
 | Start     | **Tagestraining** (täglicher Plan, ca. 15 Min), Tagesziel, Streak, Level, Wochenübersicht, Lernpfad mit 44 Schritten in 3 Kapiteln |
-| Lieder    | 13 gemeinfreie Lieder (neu: Danny Boy, Shenandoah, The Water Is Wide, Greensleeves); **Chord-Sheets einfügen** (z. B. von Ultimate Guitar kopiert) → Mitspiel-Lied; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; 14 Anschlagmuster zum Anhören; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; YouTube-Referenzvideo pro Lied |
-| Fingerpicking | Tab-Player mit Griffbrett-Anzeige (welche Saite, welcher Bund), Modi Mitspielen / Warten auf mich / Anhören; 7 Übungen und Stücke; Text-Tabs einfügen |
+| Lieder    | 13 gemeinfreie Lieder; **Lied per Screenshots hinzufügen** (Akkorde, Text, Abschnitte, Capo und Tabs werden erkannt, auch aus mehreren Bildern) oder Chord-Sheet einfügen; **Anschlag wie im Original** für jedes Lied, dazu leichtere Variante und Alternativen, Muster je Abschnitt (z. B. Refrain), eigenes Muster antippen oder vorspielen; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; YouTube-Referenzvideo pro Lied |
+| Fingerpicking | Tab-Player mit Griffbrett-Anzeige (welche Saite, welcher Bund), Modi Mitspielen / Warten auf mich / Anhören; 7 Übungen und Stücke; Text-Tabs einfügen; Tabs aus Liedern und Screenshots üben |
 | Üben      | Akkord-Trainer, Akkordwechsel (30 oder 60 s, zählt per Mikrofon), **Rhythmus-Trainer** (misst dein Strumming-Timing), **Tonleitern & Tonfolgen** (11 Übungen), **Tonfolgen-Echo**, Noten-Finder, Noten spielen (vom Notenblatt), **Griffbrett-Karte**, **Was spiele ich?** (Akkord-Erkennung live), **Aufnehmen & anhören**, Metronom, Akkord-Bibliothek |
 | Theorie   | Grundlagen & Tabs, Griffbrett, **Noten lesen**, Intervalle, Gehörbildung, Akkordaufbau, Tonarten & Stufen |
 | Stimmen   | Stimmgerät mit 11 Stimmungen (Standard, Halbton/Ganzton tiefer, Drop D/C#/C, Open G/D/E/C, DADGAD), chromatisch |
@@ -41,12 +42,14 @@ Oder einfach den GitHub-Pages-Link oben im Browser öffnen.
 
 ## Technik (für später)
 
-Reines HTML/CSS/JavaScript ohne Build-Schritt und ohne Abhängigkeiten.
+Reines HTML/CSS/JavaScript ohne Build-Schritt. Einzige Bibliothek ist [Tesseract.js](https://github.com/naptha/tesseract.js)
+(Apache-2.0) für die Texterkennung; sie liegt mit den Sprachdaten in `vendor/tesseract/` und wird erst beim ersten Screenshot geladen.
 
 - `js/audio.js` – Mikrofon, Tonhöhenerkennung (YIN), Akkorderkennung (Chroma + Vorlagen), Gitarrenklang (Karplus-Strong), Taktgeber
 - `js/music.js` – Musiktheorie, Stimmungen, Akkordnamen (auch deutsch: H, Fis, Es)
 - `js/sheet.js` – Chord-Sheet-Parser, Transponieren, Capo-Versionen, Vereinfachen
-- `js/strum.js` – Anschlagmuster, `js/tabs.js` – Tab-Stücke und Text-Tab-Import, `js/scales.js` – Tonleitern
+- `js/strum.js` – Anschlagmuster (Achtel/16tel/Triolen, Basston, Vorspielen per Mikrofon), `js/data-rhythms.js` – Muster bekannter Lieder,
+- `js/ocr.js` – Screenshot-Erkennung (Akkorde an die richtige Silbe, Bilder zusammensetzen, Tabs lesen), `js/tabs.js` – Tab-Stücke und Text-Tab-Import, `js/scales.js` – Tonleitern
 - `js/notation.js` – Notensystem als SVG, `js/path.js` – Lernpfad, `js/routine.js` – Tagestraining
 - `js/store.js` – Fortschritt in `localStorage`
 - `js/data-chords.js` – Griffbilder, `js/data-songs.js` – Lieder

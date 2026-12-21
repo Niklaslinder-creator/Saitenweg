@@ -10,6 +10,12 @@ PRACTICE['rhythm'] = function (el, ctx) {
   if (q.bpm) S.bpm = Math.max(40, Math.min(160, +q.bpm || 70));
   const save = () => sessionStorage.setItem('rhyOpt', JSON.stringify(S));
   const PATS = Strum.PATTERNS.filter(p => p.bpb === 4 || p.bpb === 3);
+  // Muster aus einem Lied (über den Link „Mit Mikrofon üben“)
+  if (q.pat && Strum.valid(q.pat, +q.bpb || 4)) {
+    const custom = { id: 'c:' + q.pat, p: q.pat, bpb: +q.bpb || 4, name: q.name || 'Muster aus dem Lied', desc: Strum.arrows(q.pat) };
+    PATS.unshift(custom);
+    S.p = custom.id;
+  }
   let pat = PATS.find(p => p.id === S.p) || PATS[0];
   let clock = null, raf = 0, running = false;
 
@@ -18,10 +24,11 @@ PRACTICE['rhythm'] = function (el, ctx) {
     const best = (Store.s.rhythm || {})[pat.id];
     el.innerHTML = `
       <div class="lesson">Schlag das Muster zum Klick. Die App hört, <b>wann</b> du anschlägst, und zeigt dir, ob du im Takt bist. Ob ab oder auf, erkennt sie nicht, darauf achtest du selbst. Während des Einzählens bitte nicht spielen: Da misst die App die Verzögerung deines Mikrofons.</div>
-      <div class="chips" id="rPats">${PATS.map(p => `<span class="chip ${p.id === pat.id ? 'on' : ''}" data-p="${p.id}">${esc(p.name)}</span>`).join('')}</div>
+      <div class="chips" id="rPats">${PATS.map(p => `<span class="chip ${p.id === pat.id ? 'on' : ''}" data-p="${esc(p.id)}">${p.id.startsWith('c:') ? '★ ' : ''}${esc(p.name)}</span>`).join('')}</div>
       <div class="card" style="margin-top:12px">
         <div id="rPat">${Strum.html(pat)}</div>
         <p class="small muted" style="margin:10px 0 0">${esc(pat.desc)}${best ? ` · Bestes Ergebnis: <b style="color:var(--text)">${best} %</b>` : ''}</p>
+        ${/[Bbx]/.test(pat.p) ? '<p class="small muted" style="margin:4px 0 0">B/b = Basston (zählt wie ein Anschlag) · ✕ = abgedämpft</p>' : ''}
       </div>
       <div class="card">
         <div class="row"><b class="grow">Tempo</b><span id="rBpmV">${S.bpm} BPM</span></div>
@@ -47,8 +54,8 @@ PRACTICE['rhythm'] = function (el, ctx) {
   }
 
   function run() {
-    const slots = pat.p.length, bpb = pat.bpb, slotDur = 60 / S.bpm / 2;
-    const ciSlots = bpb * 2; // ein Takt Einzählen
+    const slots = pat.p.length, bpb = pat.bpb, sub = Strum.subOf(pat), slotDur = 60 / S.bpm / sub;
+    const ciSlots = bpb * sub; // ein Takt Einzählen
     const total = S.bars * slots;
     const clicks = [], expected = [], ciOnsets = [], onsets = [];
     let firstT = 0, endT = 0, cal = null, finished = false, curBar = -1;
@@ -68,10 +75,10 @@ PRACTICE['rhythm'] = function (el, ctx) {
     AudioEngine.resetOnsets();
     running = true;
     clock = AudioEngine.createClock({
-      bpm: S.bpm, beatsPerBar: bpb, subdiv: 2, clicks: false,
+      bpm: S.bpm, beatsPerBar: bpb, subdiv: sub, clicks: false,
       onSchedule: (k, t) => {
         if (k > ciSlots + total) return;
-        if (k % 2 === 0 && k < ciSlots + total) { AudioEngine.click(t, (k / 2) % bpb === 0, true); clicks.push(t); }
+        if (k % sub === 0 && k < ciSlots + total) { AudioEngine.click(t, (k / sub) % bpb === 0, true); clicks.push(t); }
         if (k === ciSlots) firstT = t;
         if (k >= ciSlots && k < ciSlots + total) {
           const sl = k - ciSlots, c = pat.p[sl % slots];
@@ -82,7 +89,7 @@ PRACTICE['rhythm'] = function (el, ctx) {
       onBeat: k => {
         if (!running) return;
         if (k < ciSlots) {
-          if (k % 2 === 0) el.querySelector('#rCount').textContent = k / 2 + 1;
+          if (k % sub === 0) el.querySelector('#rCount').textContent = k / sub + 1;
           return;
         }
         if (k === ciSlots) { el.querySelector('#rCount').textContent = ''; el.querySelector('#rInfo').textContent = 'Jetzt du!'; }
@@ -164,7 +171,7 @@ PRACTICE['rhythm'] = function (el, ctx) {
           const r = res.find(x => x.e.sl === b * slots + i);
           const cls = c === '-' ? 'rest' : !r || r.dev === null ? 'miss' : r.q === 2 ? 'good' : r.q === 1 ? 'ok' : 'off';
           const tip = r && r.dev !== null ? `${r.dev > 0 ? '+' : ''}${Math.round(r.dev * 1000)} ms` : c === '-' ? '' : 'verpasst';
-          return `<span class="${cls}" title="${tip}">${{ D: '↓', U: '↑', x: '✕' }[c] || ''}</span>`;
+          return `<span class="${cls}" title="${tip}">${{ D: '↓', U: '↑', x: '✕', B: 'B', b: 'b' }[c] || ''}</span>`;
         }).join('')}</div>`);
       }
       el.innerHTML = `
