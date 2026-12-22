@@ -989,12 +989,24 @@ window.OCR = (function () {
     const seen = new Map();
     pages.forEach((pg, n) => {
       if (!pg.H) return;
-      pg.edge = rowsOf(pg.words).filter(r => r.y1 < pg.H * 0.08 || r.y0 > pg.H * 0.92).map(r => ({ r, top: r.cy < pg.H / 2, k: (r.cy < pg.H / 2 ? 'o' : 'u') + rowText(r).toLowerCase().replace(/\d+/g, '#') }));
+      const rows = rowsOf(pg.words), inTop = r => r.y1 < pg.H * 0.08, inFoot = r => r.y0 > pg.H * 0.92;
+      // Eine Kopf- oder Fußzeile steht mit Abstand zum Lied. Direkt am Text ist es eine Liedzeile, die sich nur wiederholt.
+      const apart = (i, step, zone) => {
+        for (let k = i; rows[k] && zone(rows[k]); k += step) {
+          const nx = rows[k + step];
+          if (!nx || (step > 0 ? nx.y0 - rows[k].y1 : rows[k].y0 - nx.y1) > rows[k].h * 1.2) return true;
+        }
+        return false;
+      };
+      pg.edge = rows.map((r, i) => ({ r, top: inTop(r), ok: inTop(r) ? apart(i, 1, inTop) : inFoot(r) && apart(i, -1, inFoot) })).filter(e => e.ok);
+      pg.edge.forEach(e => { e.k = (e.top ? 'o' : 'u') + rowText(e.r).toLowerCase().replace(/\d+/g, '#'); });
       new Set(pg.edge.map(e => e.k)).forEach(k => { if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(n); });
     });
     pages.forEach((pg, n) => (pg.edge || []).forEach(({ r, top, k }) => {
       const t = rowText(r), num = /^[-–\s]*(?:page|seite|s\.)?\s*\d{1,3}[-–\s]*$/i.test(t);
-      const again = seen.get(k).size > 1 && !chordRowInfo(r) && (!top || n > 0);
+      // Überschriften wie „[Strophe 2]“ und Akkordzeilen gehören immer zum Lied
+      const song = chordRowInfo(r) || sectionFix(t) || /^\[[^\]]+\]$/.test(t);
+      const again = seen.get(k).size >= Math.max(2, pages.length / 2) && !song && (!top || n > 0);
       if (num || again) { const gone = new Set(r.ws); pg.words = pg.words.filter(w => !gone.has(w)); }
     }));
   }
