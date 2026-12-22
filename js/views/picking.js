@@ -38,7 +38,7 @@ Views.picking = function (el) {
     <a class="list-item" href="#/picking-new" style="border-style:dashed"><div class="cover" style="background:var(--card2);color:var(--accent);font-size:28px">+</div>
       <div class="meta"><b>Tab einfügen</b><span>Text-Tab einfügen und üben</span></div></a>
     <a class="list-item" href="#/songs/new" style="border-style:dashed"><div class="cover" style="background:var(--card2);color:var(--accent)">${ICON.camera}</div>
-      <div class="meta"><b>Tab aus Screenshot</b><span>Unter „Lied hinzufügen“ Screenshots auswählen, die App liest die Tab aus</span></div></a>`;
+      <div class="meta"><b>Tab aus Datei oder Screenshot</b><span>PDF, Guitar Pro, MusicXML oder Bilder: die App liest die Tab aus</span></div></a>`;
 };
 
 /* ---------- Tab-Player ----------
