@@ -554,6 +554,12 @@ details.card[open] > summary::after { content: "▴"; }
   .stage.mix .chord-diagram.large .name { font-size: 26px; }
   .stage.mix .player-chord { padding: 4px 0; }
 }
+/* Liederbibliothek: Suche, Genres, Schwierigkeit */
+#libQ { margin-bottom: 10px; scroll-margin-top: 80px; }
+#libGenres small { font-weight: 600; opacity: .65; }
+.liblevels { margin-top: 14px; align-items: center; font-size: 14px; }
+.libmore { width: 100%; margin-top: 2px; }
+.libnone { margin-top: 18px; }
 /* Theorie: Zählraster, Blues-Schema, Quintenzirkel, Hörbeispiele */
 .quiz-pic { display: flex; justify-content: center; margin-bottom: 14px; }
 .cgrid { display: grid; gap: 3px 4px; width: 100%; max-width: 360px; margin: 10px 0; text-align: center; }

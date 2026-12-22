@@ -367,7 +367,7 @@ window.Sheet = (function () {
   }
   function soundingKey(song, v) {
     const counts = chordCounts(song);
-    const first = Object.keys(counts)[0];
+    const first = song.key || Object.keys(counts)[0];
     if (!first) return '';
     const k = transpose(first, (song.capo || 0) + (v.transpose || 0), keyPrefersFlat(transpose(first, (song.capo || 0) + (v.transpose || 0), false)));
     const m = /^([A-G](?:#|b)?)(.*?)(?:\/.*)?$/.exec(k);
