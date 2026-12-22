@@ -7,7 +7,7 @@
    form = Ablauf der Aufnahme. „Strophe:V2“ nimmt den Teil V2 und nennt ihn Strophe. Strophen werden nummeriert.
    bpm  = Tempo der Aufnahme (karaoke-version.com, mit den Zeitmarken bei LRCLIB gegengerechnet), dur = Länge in Sekunden.
    key  = Grundakkord ohne Capo, nur nötig, wenn das Lied nicht mit ihm beginnt.
-   Akkorde nach gängigen Chord-Sheets. In 3/4 notierte 6/8- und 12/8-Lieder: bpm zählt die 3/4-Schläge. */
+   Akkorde: jedes Lied mit mindestens einem veröffentlichten Chord-Sheet verglichen (Stand 22.12.2026), nicht nach Gehör. In 3/4 notierte 6/8- und 12/8-Lieder: bpm zählt die 3/4-Schläge. */
 (function () {
   const COLOR = { folk: '#6f8a4a', country: '#b5653a', rock: '#8c3a32', pop: '#5d6f8f', oldies: '#c08a3e', soul: '#4f7a6a', deutsch: '#7a5c8c', shanty: '#3a5f7a', xmas: '#3f6f4f' };
   // Anschlagmuster: erster Eintrag = so nah wie möglich an der Aufnahme
@@ -84,8 +84,8 @@
 
     /* ---------- Folk & Liedermacher ---------- */
     { id: 'blowin-wind', t: 'Blowin\' in the Wind', a: 'Bob Dylan', g: 'folk', lv: 1, bpm: 89, capo: 7, dur: 169, yt: 'MMFj8uDubsE',
-      d: 'G, C und D, im Refrain kommt Em dazu. Dylan spielt mit Capo im 7. Bund, ohne Capo ist es bequemer zum Singen.', r: ['folk'],
-      p: { Intro: 'G', Strophe: 'G|C G / G|C D / G|C G / G|C D / G|C G / G|C D', Refrain: 'C|D G|Em / C|D G', Zwischenspiel: 'C|D G|Em C|D G' },
+      d: 'Nur G, C und D, meist zwei Akkorde pro Takt. Dylan spielt mit Capo im 7. Bund, ohne Capo ist es bequemer zum Singen.', r: ['folk'],
+      p: { Intro: 'G', Strophe: 'G|C D|G / G|C G / G|C D|G / G|C D / G|C D|G / G|C G', Refrain: 'C|D G|C / C|D G', Zwischenspiel: 'C|D G|C C|D G' },
       form: 'Intro, Strophe, Refrain, Zwischenspiel, Strophe, Refrain, Zwischenspiel, Strophe, Refrain, Zwischenspiel' },
     { id: 'heavens-door', t: 'Knockin\' on Heaven\'s Door', a: 'Bob Dylan', g: 'folk', lv: 1, bpm: 70, dur: 150, yt: 'rm9coqlk8fY',
       d: 'Vier Akkorde, langsam und immer gleich: G, D, Am, dann G, D, C.', r: ['pop'],
@@ -93,7 +93,7 @@
       form: 'Intro, Strophe, Refrain:Strophe, Strophe, Refrain:Strophe, Outro' },
     { id: 'sound-of-silence', t: 'The Sound of Silence', a: 'Simon & Garfunkel', g: 'folk', lv: 2, bpm: 108, capo: 6, dur: 185, yt: '4fWyzwo1xg0',
       d: 'Am, G, F und C. Der Anfang wird im Original gezupft, später setzt die Band ein.', r: ['pop'],
-      p: { Intro: 'Am', Strophe: 'Am G / G Am / Am|F C / C|F C / F F C / C|Am / C G Am', V4: 'Am G / G Am / Am|F C / C|F C / F F C C|Am / C G Am' },
+      p: { Intro: 'Am', Strophe: 'Am G / G Am / C|F C / C|F C / F F C / C|Am / C G Am', V4: 'Am G / G Am / C|F C / C|F C / F F C C|Am / C G Am' },
       form: 'Intro, Strophe, Strophe, Strophe, Strophe:V4, Strophe' },
     { id: 'father-and-son', t: 'Father and Son', a: 'Cat Stevens', g: 'folk', lv: 3, bpm: 68, dur: 223, yt: 'P6zaCV4niKk',
       d: 'Zwei Akkorde pro Takt mit G, D, C, Am7 und Em. In den Teilen des Sohnes kommt Hm dazu.', r: ['down', 'Im Original locker mit vielen Sechzehnteln. Beginne mit einem Abschlag pro Schlag.'],
@@ -171,8 +171,8 @@
       form: 'Intro, Strophe, Pre-Chorus, Refrain, Zwischenspiel, Strophe:V2, Pre-Chorus, Refrain, Solo, Refrain, Refrain, Outro' },
     { id: 'good-riddance', t: 'Good Riddance (Time of Your Life)', a: 'Green Day', g: 'rock', lv: 2, bpm: 95, dur: 153, yt: 'CnQ8N1KacJc',
       d: 'G, Cadd9 und D, dazu Em. Im Original gezupft, geschlagen klingt es am Lagerfeuer genauso gut.', r: ['pop', 'Im Original werden einzelne Saiten gezupft. Zum Begleiten passt das Pop-Muster.'],
-      p: { Intro: 'G Cadd9|D G Cadd9|D G Cadd9|D', Strophe: 'G / Cadd9|D / G / Cadd9|D / Em|D / C|G / Em|D / C|G', Refrain: 'Em|G / Em|G / Em|D G', Zwischenspiel: 'G Cadd9|D', Solo: 'G Cadd9|D G Cadd9|D Em|D C|G Em|D C|G' },
-      form: 'Intro, Strophe, Refrain, Zwischenspiel, Strophe, Refrain, Solo, Refrain, Zwischenspiel, Refrain, Outro:Zwischenspiel' },
+      p: { Intro: 'G Cadd9|D G Cadd9|D G Cadd9|D', Strophe: 'G / Cadd9|D / G / Cadd9|D / Em|D / C|G / Em|D / C|G', Refrain: 'Em|G / Em|G / Em|D G', Zwischenspiel: 'G Cadd9|D G Cadd9|D', Solo: 'G Cadd9|D G Cadd9|D G Cadd9|D G Cadd9|D Em|D C|G Em|D C|G', Outro: 'G Cadd9|D G Cadd9|D G' },
+      form: 'Intro, Strophe, Refrain, Zwischenspiel, Strophe, Refrain, Solo, Refrain, Zwischenspiel, Refrain, Outro' },
     { id: 'boulevard', t: 'Boulevard of Broken Dreams', a: 'Green Day', g: 'rock', lv: 2, bpm: 83, capo: 1, dur: 261, yt: 'Soa3gO7tL-c',
       d: 'Strophe mit Em, G, D, A, im Refrain C, G, D, Em und einmal B7.', r: ['pop', 'Strophe locker, im Refrain kräftige Achtel', 'DDDDDDDD'],
       p: { Intro: 'Em|G D|A Em|G D|A', Strophe: 'Em|G / D|A / Em|G / D|A Em|G D|A', V2: 'Em|G / D|A / Em|G / D|A Em|G / D|A Em|G / D|A / Em|G D|A', Refrain: 'C|G D|Em / C|G D|Em / C|G D|Em / C|G B7', Zwischenspiel: 'Em|G D|A', Solo: 'Em|G D|A C|G D|Em C|G D|Em C|G D|Em C|G B7', V5: 'Em|G / D|A / Em|G / D|A / Em|G D|A' },
@@ -262,9 +262,9 @@
 
     /* ---------- Oldies ---------- */
     { id: 'let-it-be', t: 'Let It Be', a: 'The Beatles', g: 'oldies', lv: 2, bpm: 70, dur: 243, yt: 'QDYfEBY9NM4',
-      d: 'C, G, Am und F, zwei Akkorde pro Takt. Im Original am Klavier.', r: ['down', 'Im Original Klavier-Viertel, also ein ruhiger Schlag pro Zählzeit'],
-      p: { Intro: 'C|G Am|F C|G F|C', Strophe: 'C|G / Am|F / C|G F|C / C|G / Am|F / C|G F|C', Refrain: 'Am|G / F|C / C|G F|C', R2: 'Am|G / F|C / C|G F|C / Am|G / F|C / C|G F|C', Solo: 'C|G Am|F C|G F|C C|G Am|F C|G F|C C|G Am|F C|G F|C' },
-      form: 'Intro, Strophe, Refrain, Strophe, Refrain:R2, Solo, Refrain, Strophe, Refrain:R2, Refrain' },
+      d: 'C, G, Am und F, zwei Akkorde pro Takt. Vor dem Solo und am Schluss läuft das Klavier schnell abwärts bis zum C. Wer mag, bleibt dort auf F und C.', r: ['down', 'Im Original Klavier-Viertel, also ein ruhiger Schlag pro Zählzeit'],
+      p: { Intro: 'C|G Am|F C|G F|C', Strophe: 'C|G / Am|F / C|G F|C / C|G / Am|F / C|G F|C', Refrain: 'Am|G / F|C / C|G F|C', R2: 'Am|G / F|C / C|G F|C / Am|G / F|C / C|G F|C', Solo: 'F|C Bb|G|F|C F|C Bb|G|F|C C|G Am|F C|G F|C C|G Am|F C|G F|C', Outro: 'F|C Bb|G|F|C' },
+      form: 'Intro, Strophe, Refrain, Strophe, Refrain:R2, Solo, Refrain, Strophe, Refrain:R2, Refrain, Outro' },
     { id: 'hey-jude', t: 'Hey Jude', a: 'The Beatles', g: 'oldies', lv: 2, bpm: 74, capo: 3, dur: 431, yt: 'mQER0A0ej0M',
       d: 'Mit Capo 3 reichen offene Griffe. Am Ende singen alle die Schleife D, C, G, D. In der Aufnahme läuft sie viel länger.', r: ['pop', 'Im Original Klavier-Viertel, auf der Gitarre meist so begleitet'],
       p: { Strophe: 'D A / A7 D / G D / A D', Bridge: 'D7 G|Bm / Em|G A7 D / D7 G|Bm / Em|G A7 / D D7 A7', B2: 'D7 G|Bm / Em|G A7 D / D7 / G|Bm / Em|G A7 / D D7 A7', Outro: 'D C / G D / D C / G D / D C / G D / D C / G D' },
