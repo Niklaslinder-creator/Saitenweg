@@ -1,10 +1,10 @@
 /* Offline-Cache: die App funktioniert nach dem ersten Öffnen auch ohne Internet.
    Die Texterkennung (vendor/tesseract, ca. 5 MB) wird nicht vorab geladen, sondern beim ersten Gebrauch
    (dann landet sie über den fetch-Handler ebenfalls im Cache). */
-const CACHE = 'saitenweg-v11';
+const CACHE = 'saitenweg-v12';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/data-rhythms.js', 'js/ocr.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/patterns.js', 'js/scales.js', 'js/notation.js', 'js/data-theory.js',
+  'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/data-rhythms.js', 'js/ocr.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/patterns.js', 'js/scales.js', 'js/notation.js', 'js/data-theory.js', 'js/lyrics.js',
   'js/views/home.js', 'js/views/tuner.js', 'js/views/songs.js', 'js/views/practice.js', 'js/views/theory.js', 'js/views/picking.js', 'js/views/scales.js', 'js/views/rhythm.js', 'js/views/routine.js', 'js/views/record.js', 'js/views/tools.js', 'js/app.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
@@ -17,6 +17,8 @@ self.addEventListener('activate', e => {
 // Ausnahme: die Texterkennung in vendor/ ändert sich nie, die kommt direkt aus dem Cache.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  // Fremde Server (Songtext-Suche) nicht zwischenspeichern: Texte liegen im Speicher der App, eine Suche soll immer frisch sein
+  if (new URL(e.request.url).origin !== self.location.origin) return;
   if (e.request.url.includes('/vendor/')) {
     e.respondWith(caches.open('saitenweg-vendor-1').then(c => c.match(e.request).then(hit => hit || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
     return;

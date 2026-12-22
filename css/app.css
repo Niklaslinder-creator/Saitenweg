@@ -577,3 +577,27 @@ svg.cof { width: 100%; max-width: 300px; height: auto; stroke: none; }
 .exbtn { margin: 6px 4px 0 0; }
 .tabex { font-size: 14px; line-height: 1.5; background: var(--card2); padding: 10px 14px; border-radius: 10px; margin: 10px 0; overflow-x: auto; }
 .tabex.big { display: inline-block; font-size: 19px; text-align: left; margin-bottom: 0; }
+
+/* Songtext zum Mitsingen (Version 2.9) */
+.kar { min-height: 104px; padding: 10px 4px 2px; }
+.kar .klbl { min-height: 18px; font-size: 13px; font-weight: 700; color: var(--accent2); }
+.kar .kcur { font-family: var(--serif); font-size: 23px; line-height: 1.28; font-weight: 700; color: var(--text); }
+.kar .kcur span { transition: color .12s; }
+.kar .kcur span.s { color: var(--accent); }
+.kar.soon .kcur { opacity: .62; }
+.kar .knext { margin-top: 5px; font-size: 16px; line-height: 1.35; color: var(--muted); }
+.kar.tapping { background: var(--accent-soft); border: 1px solid var(--accent-soft2); border-radius: 16px; padding: 12px; margin: 10px 0; }
+.kar.tapping .kcur { margin: 6px 0 12px; }
+.tapbtn { min-height: 76px; font-size: 22px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.tablane .ltrack { position: absolute; left: 0; height: 24px; will-change: transform; }
+.tablane .ltrack span { position: absolute; top: 0; white-space: nowrap; font-size: 13.5px; font-weight: 600; line-height: 22px; color: var(--text); }
+.tablane .ltrack span.s { color: var(--muted); }
+.tablane .ltrack span.on { color: var(--accent2); }
+.lyrwrap { display: flex; flex-direction: column; }
+.lyrwrap.has #lyrCard { order: 2; }
+.lsrc { overflow-wrap: anywhere; }
+.llist { max-height: 340px; overflow: auto; margin-top: 6px; }
+.llist .exrow > .grow { flex: 1; min-width: 0; }
+.llist .exs { text-align: right; }
+.meter.busy > i { width: 40%; animation: karbusy 1.1s ease-in-out infinite alternate; }
+@keyframes karbusy { from { transform: translateX(-20%); } to { transform: translateX(170%); } }

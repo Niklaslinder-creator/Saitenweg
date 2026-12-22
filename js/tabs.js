@@ -19,6 +19,7 @@ window.TABS = [
   {
     id: 'rising-sun-arp', title: 'House of the Rising Sun (Zupfversion)', artist: 'Traditional', level: 2, bpm: 66, bpb: 3, unit: 0.5,
     desc: 'Das berühmte Arpeggio: Bass, dann die Saiten hoch und wieder runter. Im 6/8-Gefühl.',
+    lyr: [[0, 'There is a house in New Orleans'], [12, 'They call the Rising Sun'], [24, 'And it\'s been the ruin of many a poor boy'], [36, 'And God, I know I\'m one']],
     chords: ['Am', 'C', 'D', 'Fmaj7', 'Am', 'C', 'E', 'E', 'Am', 'C', 'D', 'Fmaj7', 'Am', 'E', 'Am', 'E'],
     src: `5.0 4.2 3.2 2.1 1.0 2.1 | 5.3 4.2 3.0 2.1 1.0 2.1 | 4.0 3.2 2.3 1.2 2.3 3.2 | 4.3 3.2 2.1 1.0 2.1 3.2 |
           5.0 4.2 3.2 2.1 1.0 2.1 | 5.3 4.2 3.0 2.1 1.0 2.1 | 6.0 5.2 4.2 3.1 2.0 3.1 | 6.0 5.2 4.2 3.1 2.0 3.1 |
@@ -28,23 +29,25 @@ window.TABS = [
   {
     id: 'ode', title: 'Ode an die Freude', artist: 'L. v. Beethoven', level: 1, bpm: 90, bpb: 4, unit: 0.5,
     desc: 'Melodie auf der e- und H-Saite in der ersten Lage. Perfekt für Einzeltöne.',
+    lyr: ['Freu-de, schö-ner Göt-ter-fun-ken,', 'Toch-ter aus E-ly-si-um,', 'wir be-tre-ten feu-er-trun-ken,', 'Himm-li-sche, dein Hei-lig-tum.'],   // Schiller, 1785
     src: `1.0:2 1.0:2 1.1:2 1.3:2 | 1.3:2 1.1:2 1.0:2 2.3:2 | 2.1:2 2.1:2 2.3:2 1.0:2 | 1.0:3 2.3:1 2.3:4 |
           1.0:2 1.0:2 1.1:2 1.3:2 | 1.3:2 1.1:2 1.0:2 2.3:2 | 2.1:2 2.1:2 2.3:2 1.0:2 | 2.3:3 2.1:1 2.1:4`,
   },
   {
     id: 'greensleeves', title: 'Greensleeves', artist: 'Traditional (16. Jh.)', level: 2, bpm: 80, bpb: 3, unit: 0.5, pickup: 1,
     desc: 'Die bekannte Moll-Melodie in der ersten Lage, mit Auftakt.',
+    lyr: ['A-las, my love, _ you do me wrong, _', 'to cast me off dis-cour-teous-ly, _', 'for I have loved _ you well and long, _', 'de-light-ing in your com-pa-ny.'],
     src: `3.2:2 | 2.1:4 2.3:2 | 1.0:3 1.1:1 1.0:2 | 2.3:4 2.0:2 | 3.0:3 3.2:1 2.0:2 | 2.1:4 3.2:2 | 3.2:3 3.1:1 3.2:2 | 2.0:4 3.1:2 | 4.2:4 3.2:2 |
           2.1:4 2.3:2 | 1.0:3 1.1:1 1.0:2 | 2.3:4 2.0:2 | 3.0:3 3.2:1 2.0:2 | 2.1:3 2.0:1 3.2:2 | 3.1:3 4.4:1 3.1:2 | 3.2:6`,
   },
   {
-    id: 'elise', title: 'Für Elise (Anfang)', artist: 'L. v. Beethoven', level: 3, bpm: 60, bpb: 3, unit: 0.5, pickup: 1,
+    id: 'elise', instrumental: true, title: 'Für Elise (Anfang)', artist: 'L. v. Beethoven', level: 3, bpm: 60, bpb: 3, unit: 0.5, pickup: 1,
     desc: 'Eine Oktave tiefer als am Klavier, passend für die Gitarre. Achte auf das Dis im 4. Bund der H-Saite.',
     src: `1.0 2.4 | 1.0 2.4 1.0 2.0 2.3 2.1 | 3.2:3 5.3 4.2 3.2 | 2.0:3 4.2 3.1 2.0 | 2.1:3 4.2 1.0 2.4 |
           1.0 2.4 1.0 2.0 2.3 2.1 | 3.2:3 5.3 4.2 3.2 | 2.0:3 4.2 2.1 2.0 | 3.2:6`,
   },
   {
-    id: 'romanze', title: 'Spanische Romanze (Anfang)', artist: 'Anonym', level: 3, bpm: 56, bpb: 3, unit: 1 / 3,
+    id: 'romanze', instrumental: true, title: 'Spanische Romanze (Anfang)', artist: 'Anonym', level: 3, bpm: 56, bpb: 3, unit: 1 / 3,
     desc: 'Triolen: Melodie auf der e-Saite (Ringfinger), dann leere H- und G-Saite. Bass mit dem Daumen auf Schlag 1. Vereinfachte Begleitung.',
     chords: ['Em', 'Em', 'Em', 'Em', 'Em', 'Em', 'Am', 'Am', 'Em'],
     src: `1.7+6.0 2.0 3.0 1.7 2.0 3.0 1.7 2.0 3.0 | 1.7+6.0 2.0 3.0 1.5 2.0 3.0 1.3 2.0 3.0 | 1.3+6.0 2.0 3.0 1.2 2.0 3.0 1.0 2.0 3.0 | 1.0+6.0 2.0 3.0 1.3 2.0 3.0 1.7 2.0 3.0 |
@@ -89,13 +92,13 @@ window.Tabs = (function () {
   function cutTail(l) { const k = l.lastIndexOf('|'); return k > 3 && !/[-–]/.test(l.slice(k)) ? l.slice(0, k + 1) : l; }
   function parseAscii(text, stepBeats = 0.5) {
     const rows = String(text || '').replace(/\r/g, '').split('\n');
-    const blocks = [];
+    const blocks = [], blockRows = [];   // blockRows: Zeilen der Tab im Text (für Liedtext darunter)
     for (let i = 0; i < rows.length; i++) {
       if (!isTabRow(rows[i])) continue;
-      const blk = [];
+      const blk = [], from = i;
       while (i < rows.length && isTabRow(rows[i]) && blk.length < 6) blk.push(rows[i++]);
       i--;
-      if (blk.length === 6) blocks.push(blk);
+      if (blk.length === 6) { blocks.push(blk); blockRows.push({ from, to: i }); }
     }
     // 1) In Takte (Segmente zwischen Taktstrichen) zerlegen; Spalten ohne Taktstriche zählen
     const segs = [];
@@ -161,7 +164,7 @@ window.Tabs = (function () {
     });
     const total = t * stepBeats;
     ev.forEach((e, i) => { e.dur = (i + 1 < ev.length ? ev[i + 1].start : total) - e.start; });
-    return { events: ev, total, bars, segSteps, unitCols: unit, segs };
+    return { events: ev, total, bars, segSteps, unitCols: unit, phase, step: stepBeats, segs, blocks: blockRows };
   }
 
   /* Takte als [Anfang, Ende] in Schlägen: aus den Taktstrichen der Tab, sonst nach Taktart.

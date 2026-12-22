@@ -4,7 +4,7 @@ window.Store = (function () {
   const defaults = {
     xp: 0,
     days: {},            // 'YYYY-MM-DD' -> xp an diesem Tag
-    settings: { theme: 'wood', tuning: 'standard', lefty: false, german: true, dailyGoal: 50, a4: 440, sensitivity: 0.5, clickSound: true },
+    settings: { theme: 'wood', tuning: 'standard', lefty: false, german: true, dailyGoal: 50, a4: 440, sensitivity: 0.5, clickSound: true, autoLyrics: true },
     songs: {},           // id -> { best: 0-100, plays: n }
     quiz: {},            // topic -> { right, total, best }
     chords: {},          // chordName -> { hits, tries }
@@ -12,6 +12,7 @@ window.Store = (function () {
     noteGame: { best: 0 },
     tuned: 0,
     mySongs: [],
+    lyrics: {},          // geladene oder eingefügte Songtexte: Lied- oder Tab-id -> Text (nur auf diesem Gerät)
     path: {},            // manuell abgehakte Lernpfad-Schritte
     onboarded: false,
     skill: 0,            // 0 neu, 1 ein paar Akkorde, 2 schon länger         // eigene Lieder aus dem Editor

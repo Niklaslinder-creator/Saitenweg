@@ -203,7 +203,10 @@ window.Sheet = (function () {
     song.sections.forEach(s => s.lines.forEach(l => {
       if (l.tab || !l.lyric) return;
       const ind = Math.min(l.lyric.search(/\S/), ...l.chords.map(c => c.pos));
-      if (ind > 0) { l.lyric = l.lyric.slice(ind); l.chords.forEach(c => c.pos -= ind); }
+      if (ind > 0) {
+        l.lyric = l.lyric.slice(ind); l.chords.forEach(c => c.pos -= ind);
+        if (!l.chords.length) l.ind = ind;   // Text unter einer Tab: Spalte merken, dort steht der passende Ton
+      }
     }));
     song.sections = song.sections.filter(s => s.lines.length);
     song.bad = [...bad];
@@ -262,21 +265,30 @@ window.Sheet = (function () {
         if (pos.length === merged.length) return { lyric, chords: merged.map((b, k) => ({ c: b.c, pos: pos[k], beats: b.beats })) };
         ln = Object.assign({}, ln, { l: lyric });
       }
-      const total = merged.reduce((a, b) => a + b.beats, 0);
-      const L = Math.max(ln.l.length, merged.length * 6);
-      let acc = 0;
-      const chords = merged.map(b => { const pos = Math.round(L * acc / total); acc += b.beats; return { c: b.c, pos, beats: b.beats }; });
-      // Position auf Wortanfang schieben
-      chords.forEach(ch => { if (ch.pos > 0 && ch.pos < ln.l.length) { const sp = ln.l.lastIndexOf(' ', ch.pos); if (sp >= 0 && ch.pos - sp < 6) ch.pos = sp + 1; } });
-      for (let k = 1; k < chords.length; k++) if (chords[k].pos <= chords[k - 1].pos) chords[k].pos = chords[k - 1].pos + 1;
-      return { lyric: ln.l, chords };
+      return { lyric: ln.l, chords: placeChords(ln.l, merged) };
     }
   }
-  function sectionsOf(song) {
+  /* Akkorde [{c, beats}] nach ihrer Dauer über eine Textzeile verteilen → [{c, pos, beats}] */
+  function placeChords(lyric, list) {
+    const total = list.reduce((a, b) => a + b.beats, 0);
+    const L = Math.max(lyric.length, list.length * 6);
+    let acc = 0;
+    const chords = list.map(b => { const pos = Math.round(L * acc / total); acc += b.beats; return { c: b.c, pos, beats: b.beats }; });
+    // Position auf Wortanfang schieben
+    chords.forEach(ch => { if (ch.pos > 0 && ch.pos < lyric.length) { const sp = lyric.lastIndexOf(' ', ch.pos); if (sp >= 0 && ch.pos - sp < 6) ch.pos = sp + 1; } });
+    for (let k = 1; k < chords.length; k++) if (chords[k].pos <= chords[k - 1].pos) chords[k].pos = chords[k - 1].pos + 1;
+    return chords;
+  }
+  function rawSections(song) {
     if (song.sections) return song.sections;
     if (!song._sections) song._sections = fromBars(song);
     return song._sections;
   }
+  /* Abschnitte des Liedes. Geladene Songtexte (js/lyrics.js) werden nur für die Anzeige eingeblendet,
+     das gespeicherte Lied bleibt, wie es ist. */
+  const overlay = new WeakMap();
+  function setOverlay(song, sections) { if (sections) overlay.set(song, sections); else overlay.delete(song); }
+  function sectionsOf(song) { return overlay.get(song) || rawSections(song); }
 
   /* Transponieren */
   function transpose(name, n, preferFlat) {
@@ -470,7 +482,7 @@ window.Sheet = (function () {
         r.segs.forEach((sg, b) => {
           const src = reps[sg.block];
           if (!src) return;
-          if (!b || r.segs[b - 1].block !== sg.block) rows.push({ start: beat + r.bars[b], li: src.i });
+          if (!b || r.segs[b - 1].block !== sg.block) rows.push({ start: beat + r.bars[b], li: src.i, block: sg.block });
           const len = (b + 1 < r.bars.length ? r.bars[b + 1] : r.total) - r.bars[b];
           (src.over || []).forEach(ch => {
             if (ch.pos < sg.c0 - 1 && !(sg.firstInBlock && ch.pos < sg.c0)) return;
@@ -482,7 +494,8 @@ window.Sheet = (function () {
             labels.push({ x: at + x, chord: map(ch.c) });
           });
         });
-        ev.push({ tab: true, n: g.n, start: beat, beats: r.total, li: g.rows[0].i, first: g.first, last: g.last, sec: f.sec, si: f.si, rows, labels,
+        const lyr = tabLyrics(flat, g, f.si, r, reps, rows, beat);
+        ev.push({ tab: true, n: g.n, start: beat, beats: r.total, lyr, li: g.rows[0].i, first: g.first, last: g.last, sec: f.sec, si: f.si, rows, labels,
           notes: r.events.map(e => ({ start: beat + e.start, dur: e.dur, notes: e.notes })), bars: r.grid.map(b => beat + b) });
         beat += r.total;
         i = g.last;
@@ -495,6 +508,28 @@ window.Sheet = (function () {
       });
     }
     return { events: ev, totalBeats: beat, flat };
+  }
+  /* Text zu einem Tab-Teil → [{x, b, e, w}] in Schlägen. Geladene Texte haben schon eine Zeit (at),
+     Text aus dem Blatt steht unter seiner Tab-Zeile und wird nach Spalten bzw. gleichmäßig verteilt. */
+  function tabLyrics(flat, g, si, r, reps, rows, beat) {
+    const out = [], seen = new Set();
+    const after = li => { const a = []; for (let n = li + 1; flat[n] && flat[n].si === si && !flat[n].line.tab && !(flat[n].line.chords || []).length; n++) if (!isRepeatLine(flat[n].line.lyric) && (flat[n].line.lyric || '').trim()) a.push(flat[n].line); return a; };
+    rows.forEach(row => {
+      const lines = after(row.li);
+      if (!lines.length) return;
+      if (lines[0].at !== undefined) {
+        if (seen.has(row.li)) return;
+        seen.add(row.li);
+        lines.forEach(l => { const b = beat + l.at; out.push(...Lyrics.stack([{ text: l.lyric, ind: 0 }], [{ c0: 0, w: 1e6, b, len: l.len }])); });
+        return;
+      }
+      // x2: mehrere Textzeilen auf die Durchgänge verteilen, eine einzelne Zeile gilt für jeden
+      const twins = rows.filter(q => q.li === row.li), nth = twins.indexOf(row), per = Math.ceil(lines.length / twins.length);
+      const mine = lines.length >= twins.length ? lines.slice(nth * per, (nth + 1) * per) : lines;
+      const blk = r.segs.map((sg, b) => ({ block: sg.block, c0: sg.c0, w: sg.w, b: beat + r.bars[b], len: (b + 1 < r.bars.length ? r.bars[b + 1] : r.total) - r.bars[b] })).filter(sg => sg.block === row.block);
+      if (blk.length && mine.length) out.push(...Lyrics.stack(mine.map(l => ({ text: l.lyric, ind: l.ind || 0 })), blk));
+    });
+    return out.sort((a, b) => a.b - b.b);
   }
   /* Ablauf: Teile des Liedes in der Zeitleiste [{from (Index in events), start, beats, name, tab}] */
   function parts(events) {
@@ -511,7 +546,7 @@ window.Sheet = (function () {
   function toText(song) {
     let out = '';
     if (song.capo) out += `Capo ${song.capo}\n`;
-    sectionsOf(song).forEach(s => {
+    rawSections(song).forEach(s => {
       if (s.name) out += `\n[${s.name}]\n`;
       s.lines.forEach(l => {
         if (l.tab) { out += l.tab + '\n'; return; }
@@ -531,5 +566,5 @@ window.Sheet = (function () {
     return out.trim();
   }
 
-  return { normalize, isChord, parse, looksGerman, sectionsOf, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, sectionHtml, isTabLine, isRepeatLine, tabGroups, timeline, parts, toText, sectionName };
+  return { normalize, isChord, parse, looksGerman, sectionsOf, rawSections, setOverlay, placeChords, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, sectionHtml, isTabLine, isRepeatLine, tabGroups, timeline, parts, toText, sectionName };
 })();

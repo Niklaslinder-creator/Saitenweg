@@ -185,8 +185,9 @@ Views.song = function (el, [id], ctx) {
   ctx.setTitle(s.title);
   const prefs = songPrefs(s);
   const bpb = s.bpb || 4;
-  let player = null, scrollRaf = 0, from = 0;
-  const groups = Sheet.tabGroups(s);
+  let player = null, scrollRaf = 0, from = 0, lyrCard = null;
+  let fitted = Lyrics.attach(s, prefs);   // geladenen Songtext einblenden
+  let groups = Sheet.tabGroups(s);
 
   const origCapo = s.capo || 0;
   const best = Sheet.bestCapo(s, false);
@@ -271,13 +272,44 @@ Views.song = function (el, [id], ctx) {
 
       <div class="row" style="margin:22px 0 10px"><h2 class="grow" style="margin:0">Text & Akkorde</h2>
         <button class="btn small ghost" id="asBtn">Auto-Scroll</button></div>
-      <div class="card sheet2">
-        ${sheetHtml(map)}
+      <div class="lyrwrap" id="lyrWrap">
+        ${Lyrics.needsText(s) ? '<div class="card" id="lyrCard"></div>' : ''}
+        <div class="card sheet2" id="sheet">${sheetHtml(map)}</div>
       </div>
       ${s.custom ? `<p class="small muted center">Liedtexte, die du einfügst, bleiben nur auf deinem Gerät.</p>` : ''}
     `;
     bind();
     updTempo();
+    bindLyrics();
+  }
+
+  /* ---- Songtext: fehlt er im Lied, holt ihn die App (nur auf dieses Gerät) ---- */
+  function bindLyrics() {
+    const box = el.querySelector('#lyrCard'), wrap = el.querySelector('#lyrWrap');
+    if (lyrCard) lyrCard.stop();
+    wrap.classList.toggle('has', !!Lyrics.get(s.id));
+    if (!box) return;
+    lyrCard = Lyrics.card(box, {
+      get: () => Lyrics.get(s.id), set: en => Lyrics.set(s.id, en), del: () => Lyrics.markNone(s.id),
+      none: () => Lyrics.noneFor(s.id), markNone: () => Lyrics.markNone(s.id),
+      title: () => s.title, artist: () => s.artist, dur: s.dur, auto: true,
+      intro: 'Zu diesem Lied fehlt noch der Text. Die App holt ihn aus einer freien Online-Datenbank, er bleibt nur auf deinem Gerät.',
+      extra: en => fitted && fitted.grown ? `<p class="small muted" style="margin:10px 0 0">In diesem Lied steht nur die Akkordfolge. Die App hat daraus den ganzen Ablauf gebaut: Jeder Absatz im Text bekommt die Akkorde von Strophe oder Refrain. Wo genau gewechselt wird, ist geschätzt.</p>`
+        : `<p class="small muted" style="margin:10px 0 0">Die App verteilt die Zeilen automatisch auf die Akkorde. Wo genau im Wort gewechselt wird, ist geschätzt. Sitzt eine Zeile falsch, lass das Lied laufen und tippe bei jeder Zeile mit.${en.tap ? ' <b>Von dir angepasst.</b>' : ''}</p>
+        <div class="row wrap" style="gap:8px;margin-top:10px"><a class="btn small" href="#/songs/${s.id}/play?sync=1">Zeilen antippen</a>${en.tap ? '<button class="btn small ghost" data-a="untap">Wieder automatisch</button>' : ''}</div>`,
+      bindExtra: (b, en) => { const u = b.querySelector('[data-a="untap"]'); if (u) u.onclick = () => { delete en.tap; Lyrics.set(s.id, en); refreshText(); }; },
+      onChange: refreshText,
+    });
+  }
+  // Text neu verteilen, ohne die ganze Seite neu aufzubauen
+  function refreshText() {
+    fitted = Lyrics.attach(s, prefs);
+    if (lyrCard) lyrCard.render();
+    groups = Sheet.tabGroups(s);
+    el.querySelector('#lyrWrap').classList.toggle('has', !!Lyrics.get(s.id));
+    el.querySelector('#sheet').innerHTML = sheetHtml(Sheet.mapper(s, prefs.v));
+    bindSheet();
+    renderParts();
   }
 
   // Text, Akkorde und Tabs. Zusammenhängende Tab-Zeilen bekommen einen gemeinsamen Übe-Knopf.
@@ -454,7 +486,7 @@ Views.song = function (el, [id], ctx) {
     el.querySelectorAll('[data-strum]').forEach(b => b.onclick = () => AudioEngine.strum(chordMidis(b.dataset.strum).map(m => m + prefs.v.capo)));
     bindRhythm();
     el.querySelector('#tempo').oninput = e => { prefs.tempo = +e.target.value; saveSongPrefs(s, prefs); updTempo(); if (player) player.bpm = Math.round((s.bpm || 90) * prefs.tempo / 100); };
-    el.querySelectorAll('[data-bpc]').forEach(b => b.onclick = () => { prefs.bpc = +b.dataset.bpc; saveSongPrefs(s, prefs); el.querySelectorAll('[data-bpc]').forEach(x => x.classList.toggle('on', x === b)); renderParts(); });
+    el.querySelectorAll('[data-bpc]').forEach(b => b.onclick = () => { prefs.bpc = +b.dataset.bpc; saveSongPrefs(s, prefs); el.querySelectorAll('[data-bpc]').forEach(x => x.classList.toggle('on', x === b)); if (Lyrics.get(s.id)) refreshText(); else renderParts(); });
     const to = el.querySelector('#tabsOn');
     if (to) {
       to.onchange = () => { prefs.tabs = to.checked; saveSongPrefs(s, prefs); el.querySelector('#tabStepRow').classList.toggle('hidden', !to.checked); from = 0; renderParts(); };
@@ -474,16 +506,19 @@ Views.song = function (el, [id], ctx) {
     renderParts();
     el.querySelector('#mic').onchange = e => { prefs.mic = e.target.checked; saveSongPrefs(s, prefs); };
     el.querySelector('#acc').onchange = e => { prefs.accomp = e.target.checked; saveSongPrefs(s, prefs); };
-    el.querySelectorAll('.sheet2 .cc').forEach(b => b.onclick = () => {
-      const n = Sheet.normalize(b.textContent.trim());
-      if (n) AudioEngine.strum(chordMidis(n).map(m => m + prefs.v.capo));
-    });
+    bindSheet();
     el.querySelector('#asBtn').onclick = () => {
       prefs.autoscroll = (prefs.autoscroll + 1) % 4;
       el.querySelector('#asBtn').textContent = prefs.autoscroll ? 'Scrollen: ' + prefs.autoscroll + '×' : 'Auto-Scroll';
       el.querySelector('#asBtn').classList.toggle('primary', !!prefs.autoscroll);
       runScroll();
     };
+  }
+  function bindSheet() {
+    el.querySelectorAll('.sheet2 .cc').forEach(b => b.onclick = () => {
+      const n = Sheet.normalize(b.textContent.trim());
+      if (n) AudioEngine.strum(chordMidis(n).map(m => m + prefs.v.capo));
+    });
   }
   function playPattern() {
     const map = Sheet.mapper(s, prefs.v);
@@ -521,7 +556,7 @@ Views.song = function (el, [id], ctx) {
 
   prefs.autoscroll = 0;
   render();
-  return () => { stopPlayer(); cancelAnimationFrame(scrollRaf); };
+  return () => { stopPlayer(); cancelAnimationFrame(scrollRaf); if (lyrCard) lyrCard.stop(); };
 };
 
 /* ---------- Mitspielen ----------
@@ -537,13 +572,16 @@ Views.songPlay = function (el, [id], ctx) {
   const bpm = Math.round((s.bpm || 90) * prefs.tempo / 100);
   const map = Sheet.mapper(s, prefs.v);
   const capo = prefs.v.capo || 0;
-  const { events, totalBeats, flat } = songTimeline(s, prefs);
+  // „Zeilen antippen“: App spielt das Lied vor, du tippst am Anfang jeder Textzeile
+  const sync = !!(ctx.query && ctx.query.sync) && !!Lyrics.get(s.id);
+  if (sync) Sheet.setOverlay(s, null); else Lyrics.attach(s, prefs);
+  const { events, totalBeats, flat } = songTimeline(s, sync ? Object.assign({}, prefs, { tabs: true }) : prefs);
   const rhythm = currentRhythm(s, prefs);
   const patFor = sec => Strum.partFor(rhythm, sec, bpb);
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
   const L = rhythm.parts.map(pt => pt.p.length / bpb).reduce((a, b) => a * b / gcd(a, b), 1); // Ticks pro Schlag
   const eventAt = sb => events.find(e => sb >= e.start - 1e-9 && sb < e.start + e.beats - 1e-9);
-  const useMic = prefs.mic;
+  const useMic = prefs.mic && !sync, accomp = prefs.accomp || sync;
   let clock = null, raf = 0, finished = false;
 
   if (!events.length) { el.innerHTML = '<div class="card center"><p>Dieses Lied hat noch keine Akkorde.</p></div>'; return; }
@@ -619,6 +657,7 @@ Views.songPlay = function (el, [id], ctx) {
       <div class="lane${hasTabs ? ' tablane mix' : ''}" id="lane">${hasTabs ? `<div class="tnames">${[1, 2, 3, 4, 5, 6].map(n => `<span style="top:${tabY(n)}px">${Music.stringLabel(6 - n)}</span>`).join('')}</div>` : ''}<div class="playhead"></div><div class="track" id="track">${trackHtml()}</div></div>
       <div id="patMini" class="patmini"></div>
       <div class="lyric2" id="lyr"></div>
+      ${sync ? '<p class="small muted center" style="margin:10px 0 0">Kennst du den Einsatz nicht, hör dir vorher das Original an. Schon ein paar Zeilen reichen, den Rest rechnet die App aus.</p>' : ''}
       ${useMic ? `<div class="row small"><span class="muted">Erkannt:</span><b id="heard">–</b><span class="grow"></span><span class="muted" id="scoreLive"></span></div>
         <div class="meter" style="margin-top:6px"><i id="match"></i></div>` : ''}
       <div class="spacer"></div>
@@ -632,7 +671,17 @@ Views.songPlay = function (el, [id], ctx) {
     const dots = el.querySelectorAll('#dots i');
     const patMini = $('#patMini');
     let shownPat = null, patCells = [];
-    let lastIdx = -1, shownNote = '', shownLyr = '', shownCount = '', next = 0, lastDetect = 0;
+    let lastIdx = -1, shownNote = '', shownLyr = '', shownCount = '', next = 0, lastDetect = 0, tick = null, tap = null;
+    if (sync) {
+      tap = Lyrics.tapper($('#lyr'), Lyrics.get(s.id), {
+        beat: () => { const b = (clock.now() - clock.startTime) * bpm / 60 - bpb + base; return b < 0 ? null : b; },
+        done: t => {
+          stopAll();
+          if (t) { const en = Lyrics.get(s.id); en.tap = t; en.tapBpc = prefs.bpc; Lyrics.set(s.id, en); UI.toast('Text angepasst'); }
+          location.hash = '#/songs/' + s.id;
+        },
+      });
+    }
 
     function showPattern(e) {
       patMini.classList.toggle('off', !!e.tab);
@@ -650,7 +699,7 @@ Views.songPlay = function (el, [id], ctx) {
     clock = AudioEngine.createClock({
       bpm, beatsPerBar: bpb, subdiv: L,
       onSchedule: (k, t) => {
-        if (!prefs.accomp) return;
+        if (!accomp) return;
         const kk = k - bpb * L;
         if (kk < 0) return;
         const sb = (kk + baseTick) / L, e = eventAt(sb);
@@ -695,17 +744,22 @@ Views.songPlay = function (el, [id], ctx) {
       return '';
     }
     function showLyric(e, li) {
-      const key = li + ':' + (e.k === undefined ? 't' : e.k);
+      if (sync) return;
+      // Tab-Teil mit Text: Wörter laufen im Takt der Töne mit
+      const sing = !!(e.tab && e.lyr.length);
+      const key = sing ? 'k' + e.start : li + ':' + (e.k === undefined ? 't' : e.k);
       if (key === shownLyr) return;
       shownLyr = key;
+      tick = null;
+      if (sing) {
+        $('#lyr').innerHTML = `${e.sec ? `<div class="secname">${esc(e.sec)}</div>` : ''}<div id="kar"></div>`;
+        tick = Lyrics.ticker($('#kar'), e.lyr, bpb);
+        tick.update(e.start - 1);
+        return;
+      }
       let cur, n;
-      if (e.tab) {
-        // Text, der unter dieser Tab-Zeile steht (bis zur nächsten Tab- oder Akkordzeile)
-        const words = [];
-        for (n = li + 1; flat[n] && !flat[n].line.tab && !(flat[n].line.chords || []).length && flat[n].si === e.si; n++) if (!Sheet.isRepeatLine(flat[n].line.lyric)) words.push(flat[n].line.lyric);
-        cur = words.slice(0, 2).map(w => `<div class="sl">${esc(w)}</div>`).join('');
-        n = Math.max(n, e.last + 1);
-      } else { cur = Sheet.lineHtml(flat[li].line, map, 'p' + li); n = li + 1; }
+      if (e.tab) { cur = ''; n = e.last + 1; }
+      else { cur = Sheet.lineHtml(flat[li].line, map, 'p' + li); n = li + 1; }
       const nx = nextLine(n);
       $('#lyr').innerHTML = `${e.sec ? `<div class="secname">${esc(e.sec)}</div>` : ''}
         <div class="lcur">${cur || '<div class="sl">♪</div>'}</div>
@@ -771,6 +825,7 @@ Views.songPlay = function (el, [id], ctx) {
         let r = e.rows[0];
         e.rows.forEach(x => { if (x.start <= pos + 1e-6) r = x; });
         showLyric(e, r.li);
+        if (tick) tick.update(pos);
         el.querySelectorAll('.tn.now').forEach(x => { if (+x.dataset.n !== k) x.classList.remove('now'); });
         if (k >= 0 && !stats[idx]['n' + k]) el.querySelectorAll(`.tn[data-e="${idx}"][data-n="${k}"]`).forEach(x => x.classList.add('now'));
       }
@@ -806,6 +861,7 @@ Views.songPlay = function (el, [id], ctx) {
         finished = true;
         if (lastIdx >= 0) judge(lastIdx);
         if (useMic) tnotes.forEach(n => { if (n.hit === undefined) markNote(n, false); });
+        if (tap) { tap.finish(); return; }
         setTimeout(finish, 300);
       }
     }
@@ -951,6 +1007,7 @@ Views.songEdit = function (el, params) {
       <label class="small muted">Stimmung</label>
       <select class="inp" id="eTuning"><option value="">Standard</option>${Music.TUNINGS.slice(1).map(t => `<option value="${t.id}" ${s.tuning === t.id ? 'selected' : ''}>${t.name}</option>`).join('')}</select>
     </div>
+    <div class="card hidden" id="eLyr"></div>
     <h2>Anschlag wie im Original</h2>
     <div class="card" id="eRhy">
       <div id="rhyInfo" class="small" style="margin-bottom:10px"></div>
@@ -968,6 +1025,29 @@ Views.songEdit = function (el, params) {
   let parsed = null, touchedCapo = !!existing, touchedBpm = !!existing, touchedBpb = !!existing, undo = null, fromImage = false;
   const auto = {};   // automatisch eingetragene Werte (Titel, Interpret, Stimmung), im Unterschied zu selbst getippten
   let edMain = null, edRef = null;
+  /* ---- Songtext: Stehen nur Akkorde oder eine Tab da, holt die App den Text zu Titel und Interpret ---- */
+  let lyr = existing ? Lyrics.get(existing.id) : null, lyrFor = existing ? Lyrics.key(s.title) + '|' + Lyrics.key(s.artist) : '', lyrCard = null, lyrNone = false;
+  function wantsLyrics() {
+    if (!parsed || !parsed.sections.length) return false;
+    if (Object.keys(Sheet.chordCounts(parsed)).length) return Lyrics.needsText({ sections: parsed.sections });
+    return parsed.sections.some(sec => sec.lines.some(l => l.tab)) && !Lyrics.inTab($('#eText').value, Tabs.parseAscii($('#eText').value, 0.5));
+  }
+  function updLyrics() {
+    const on = wantsLyrics();
+    $('#eLyr').classList.toggle('hidden', !on);
+    if (!on) return;
+    if (!lyrCard) lyrCard = Lyrics.card($('#eLyr'), {
+      get: () => lyr, set: en => { lyr = en; }, del: () => { lyr = null; lyrNone = true; }, none: () => lyrNone,
+      title: () => $('#eTitle').value, artist: () => $('#eArtist').value, onChange: () => {},
+      intro: 'Trag oben Titel und Interpret ein. Dann holt die App den Songtext aus einer freien Online-Datenbank und setzt ihn zu den Akkorden oder zur Tab. Er bleibt nur auf deinem Gerät.',
+    });
+    const k = Lyrics.key(Lyrics.cleanTitle($('#eTitle').value)) + '|' + Lyrics.key($('#eArtist').value);
+    if (k === lyrFor || !Lyrics.autoOn() || !$('#eTitle').value.trim() || !Lyrics.realArtist($('#eArtist').value)) return;
+    lyrFor = k; lyrNone = false;
+    if (lyr && lyr.src === 'own') return;
+    lyr = null;
+    lyrCard.search();
+  }
   $('#eCapo').oninput = () => { touchedCapo = true; };
   $('#eBpm').oninput = () => { touchedBpm = true; };
   $('#eBpb').onchange = () => { touchedBpb = true; rhy.main = ''; rhy.refrain = ''; rhy.touched = false; renderRhythm(); };
@@ -1011,8 +1091,7 @@ Views.songEdit = function (el, params) {
     $('#rhyRefSw').checked = !!rhy.refrain;
     renderRhythm();
   }
-  $('#eTitle').onchange = checkKnown;
-  $('#eArtist').onchange = checkKnown;
+  $('#eTitle').onchange = $('#eArtist').onchange = () => { checkKnown(); updLyrics(); };
 
   function preview() {
     parsed = Sheet.parse($('#eText').value);
@@ -1064,17 +1143,21 @@ Views.songEdit = function (el, params) {
     $('#ePrev').innerHTML = html;
     const ts = $('#eTabSave');
     if (ts) ts.onclick = saveAsTab;
+    updLyrics();
   }
   function tabAscii() { return parsed.sections.flatMap(sec => sec.lines.filter(l => l.tab).map(l => l.tab)).join('\n\n'); }
   function saveAsTab() {
-    const ascii = tabAscii();
+    // Steht Liedtext zwischen den Tab-Zeilen, bleibt er dabei
+    const ascii = Lyrics.inTab($('#eText').value, Tabs.parseAscii($('#eText').value, 0.5)) ? $('#eText').value : tabAscii();
     const step = +($('#tStep') || { value: 0.5 }).value;
     const r = Tabs.parseAscii(ascii, step);
     if (!r.events.length) { UI.toast('In der Tab habe ich keine Töne gefunden'); return; }
     const t = { id: 'tab-' + Date.now().toString(36), custom: true, title: $('#eTitle').value.trim() || 'Meine Tab', artist: $('#eArtist').value.trim() || 'Eigene Tab', level: 2,
       bpm: Math.max(20, Math.min(320, +$('#eBpm').value || 90)), bpb: Math.min(6, Math.max(3, bpbNow())), step, ascii, color: '#7a5c8c' };
     Store.s.myTabs = Store.s.myTabs || [];
-    Store.s.myTabs.unshift(t); Store.save();
+    Store.s.myTabs.unshift(t);
+    if (lyr && wantsLyrics()) Store.s.lyrics[t.id] = lyr;
+    Store.save();
     UI.toast('Als Tab gespeichert');
     location.hash = '#/picking/' + t.id;
   }
@@ -1238,6 +1321,7 @@ Views.songEdit = function (el, params) {
     if (!rhythms) delete song.rhythms;
     Store.s.mySongs = Store.s.mySongs || [];
     if (!existing) Store.s.mySongs.unshift(song);
+    if (lyr && wantsLyrics()) Store.s.lyrics[song.id] = lyr; else if (!lyrNone) delete Store.s.lyrics[song.id];
     if (Store.s.songPrefs && Store.s.songPrefs[song.id]) { delete Store.s.songPrefs[song.id].v; delete Store.s.songPrefs[song.id].yt; delete Store.s.songPrefs[song.id].rk; }
     Store.save();
     if (edMain) edMain.stop(); if (edRef) edRef.stop();
@@ -1249,10 +1333,11 @@ Views.songEdit = function (el, params) {
     $('#eDel').onclick = e => {
       if (!armed) { armed = true; e.target.textContent = 'Wirklich löschen? Nochmal tippen'; setTimeout(() => { armed = false; e.target.textContent = 'Lied löschen'; }, 3000); return; }
       Store.s.mySongs = Store.s.mySongs.filter(x => x.id !== existing.id);
+      delete Store.s.lyrics[existing.id];
       Store.save();
       location.hash = '#/songs';
     };
   }
   // Texterkennung beim Verlassen freigeben (braucht sonst dauerhaft viel Speicher, auf dem iPhone spürbar)
-  return () => { if (edMain) edMain.stop(); if (edRef) edRef.stop(); if (window.OCR) OCR.release(); };
+  return () => { if (lyrCard) lyrCard.stop(); if (edMain) edMain.stop(); if (edRef) edRef.stop(); if (window.OCR) OCR.release(); };
 };
