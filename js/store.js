@@ -13,6 +13,8 @@ window.Store = (function () {
     tuned: 0,
     mySongs: [],
     lyrics: {},          // geladene oder eingefügte Songtexte: Lied- oder Tab-id -> Text (nur auf diesem Gerät)
+    spots: {},           // schwere Akkordwechsel pro Lied, siehe spots.js
+    rep: {},             // Repertoire: was du gerade lernst und was du kannst, siehe repertoire.js
     path: {},            // manuell abgehakte Lernpfad-Schritte
     onboarded: false,
     skill: 0,            // 0 neu, 1 ein paar Akkorde, 2 schon länger         // eigene Lieder aus dem Editor

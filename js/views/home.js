@@ -12,6 +12,14 @@ Views.home = function (el) {
   const days = Store.last7();
   const maxD = Math.max(goal, ...days.map(d => d.xp));
   const wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  // Lieder, die du kannst und die lange nicht dran waren
+  const refresh = () => {
+    const due = Rep.due();
+    if (!due.length) return '';
+    const x = due[0];
+    return `<a class="list-item" href="${due.length > 1 ? '#/songs' : x.href}" style="margin-top:10px"><div class="ic green">${ICON.note}</div>
+      <div class="meta"><b>Mal wieder spielen: ${esc(x.title)}</b><span>${due.length > 1 ? `und ${due.length - 1} ${due.length > 2 ? 'weitere' : 'weiteres'} aus deinem Repertoire` : Rep.ago(x.last)}</span></div></a>`;
+  };
 
 
   el.innerHTML = `
@@ -30,6 +38,7 @@ Views.home = function (el) {
     </div>
 
     ${Routine.html(true)}
+    ${refresh()}
 
     <div class="row" style="margin:22px 0 10px"><h2 class="grow" style="margin:0">Dein Weg${Path.current() >= 0 ? `<span class="small muted" style="font-family:inherit;font-weight:600;margin-left:8px">${UI.esc(Path.chapterOf(Path.current()))}</span>` : ''}</h2><a class="small" style="color:var(--accent2);font-weight:700" href="#/path">Alle ${PATH.length} Schritte</a></div>
     ${pathPreview()}
@@ -192,7 +201,7 @@ Views.settings = function (el) {
       </div>
     </div>
     <button class="btn ghost block small" id="intro">Einführung nochmal ansehen</button>
-    <p class="small muted center">Saitenweg · Version 2.9</p>
+    <p class="small muted center">Saitenweg · Version 2.10</p>
   `;
   const $ = id => el.querySelector(id);
   $('#sGerman').onchange = e => { s.german = e.target.checked; Music.setGerman(s.german); Store.save(); };

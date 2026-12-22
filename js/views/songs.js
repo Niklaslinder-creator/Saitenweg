@@ -176,7 +176,8 @@ Views.songs = function (el) {
   const words = () => norm(songFilter.q).split(' ').filter(Boolean);
   const hit = (s, ws) => { const t = norm(s.title + ' ' + s.artist); const joined = t.replace(/ /g, ''); return ws.every(w => t.includes(w) || joined.includes(w)); };
 
-  el.innerHTML = `<h2 style="margin-top:6px">Meine Lieder</h2>
+  el.innerHTML = `${Rep.html()}
+    <h2>Meine Lieder</h2>
     ${mine.map(row).join('')}
     <a class="list-item" href="#/songs/new" style="border-style:dashed">
       <div class="cover" style="background:var(--card2);color:var(--accent);font-size:28px">+</div>
@@ -190,6 +191,7 @@ Views.songs = function (el) {
     <div class="chips liblevels" id="libLevels" role="group" aria-label="Schwierigkeit"></div>
     <div id="libList"></div>`;
   const $ = id => el.querySelector('#' + id);
+  Rep.bindList(el);
 
   function render() {
     const ws = words();
@@ -281,6 +283,7 @@ Views.song = function (el, [id], ctx) {
         ${s.desc ? `<p class="small" style="margin-bottom:0">${esc(s.desc)}</p>` : ''}
         ${tuning ? `<p class="small" style="margin:8px 0 0;${tuningWarn ? 'color:var(--warn)' : ''}">Stimmung: <b>${tuning.name}</b>${tuningWarn ? ` – deine Gitarre ist auf ${Music.tuning.name} eingestellt. <a href="#/tuner" style="text-decoration:underline">Stimmgerät öffnen</a>` : ''}</p>` : ''}
         ${st ? `<p class="small muted" style="margin:6px 0 0">Bestes Ergebnis: <b style="color:var(--text)">${st.best} %</b> · ${st.plays}× gespielt</p>` : ''}
+        ${Rep.chips(s.id)}
         ${s.custom ? `<a class="btn small ghost" style="margin-top:10px" href="#/songs/${s.id}/edit">Bearbeiten</a>` : ''}
       </div>
 
@@ -305,6 +308,8 @@ Views.song = function (el, [id], ctx) {
 
       <h2>Anschlag</h2>
       <div class="card" id="rhyCard">${rhythmCardHtml()}</div>
+
+      <div id="spotBox"></div>
 
       <h2>Mitspielen</h2>
       <div class="card">
@@ -397,6 +402,17 @@ Views.song = function (el, [id], ctx) {
     const go = el.querySelector('#goPlay');
     go.href = `#/songs/${s.id}/play${from ? '?from=' + from : ''}`;
     go.innerHTML = `${ICON.play} ${from && cur ? `Los ab ${esc(cur.name)}` : "Los geht's"}`;
+    renderSpots();
+  }
+  /* ---- Schwere Stellen aus den letzten Durchgängen, dazu frei gewählte Ausschnitte ---- */
+  function renderSpots() {
+    const { events } = songTimeline(s, prefs), box = el.querySelector('#spotBox');
+    if (!events.some((e, i) => Spots.change(events, i))) { box.innerHTML = ''; return; }
+    const list = Spots.list(events, s.id, bpb).slice(0, 3), cur = Sheet.parts(events).find(p => p.from === from);
+    box.innerHTML = `<h2>Schwere Stellen</h2>
+      ${list.map(x => Spots.row(s.id, x, [x.sec, x.r >= 0.67 ? 'hakt meistens' : 'hakt manchmal', x.t ? `sauber bis ${x.t} % Tempo` : ''].filter(Boolean).join(' · '))).join('')
+        || '<p class="small muted" style="margin-top:0">Spiel das Lied einmal mit Mikrofon-Wertung. Danach stehen hier die Akkordwechsel, die noch haken, und du kannst sie einzeln in Schleife üben.</p>'}
+      <a class="btn small ghost" href="#/songs/${s.id}/drill?from=${from}">${cur && !cur.tab && from ? `„${esc(cur.name)}“ in Schleife üben` : 'Stelle selbst wählen'}</a>`;
   }
 
   /* ---- Anschlag ---- */
@@ -537,6 +553,7 @@ Views.song = function (el, [id], ctx) {
     el.querySelector('#simple').onchange = e => setV(Object.assign({}, prefs.v, { simple: e.target.checked }));
     el.querySelectorAll('[data-strum]').forEach(b => b.onclick = () => AudioEngine.strum(chordMidis(b.dataset.strum).map(m => m + prefs.v.capo)));
     bindRhythm();
+    Rep.bind(el, s.id);
     el.querySelector('#tempo').oninput = e => { prefs.tempo = +e.target.value; saveSongPrefs(s, prefs); updTempo(); if (player) player.bpm = Math.round((s.bpm || 90) * prefs.tempo / 100); };
     el.querySelectorAll('[data-bpc]').forEach(b => b.onclick = () => { prefs.bpc = +b.dataset.bpc; saveSongPrefs(s, prefs); el.querySelectorAll('[data-bpc]').forEach(x => x.classList.toggle('on', x === b)); if (Lyrics.get(s.id)) refreshText(); else renderParts(); });
     const to = el.querySelector('#tabsOn');
@@ -717,7 +734,7 @@ Views.songPlay = function (el, [id], ctx) {
     `;
     const $ = q => el.querySelector(q);
     $('#stop').onclick = () => { location.hash = '#/songs/' + s.id; };
-    $('#restart').onclick = () => { stopAll(); resetStats(); start(); };
+    $('#restart').onclick = () => { stopAll(); remember(); resetStats(); start(); };
     const headX = $('#lane').clientWidth * (hasTabs ? 0.25 : 0.22);
     const track = $('#track');
     const dots = el.querySelectorAll('#dots i');
@@ -944,11 +961,18 @@ Views.songPlay = function (el, [id], ctx) {
     if (events[from].tab) $('#tabPos').textContent = `${secOf(events[from])} · Takt 1 von ${events[from].bars.length}`;
     frame();
   }
-  function resetStats() { stats.forEach((x, i) => { stats[i] = { frames: 0, good: 0 }; }); tnotes.forEach(n => { delete n.hit; }); finished = false; }
+  function resetStats() { stats.forEach((x, i) => { stats[i] = { frames: 0, good: 0 }; }); tnotes.forEach(n => { delete n.hit; }); finished = noted = false; }
   function stopAll() {
     if (clock) clock.stop();
     cancelAnimationFrame(raf);
     document.querySelectorAll('.count-in').forEach(n => n.remove());
+  }
+  // Schwere Wechsel merken, auch wenn mittendrin abgebrochen wurde
+  let noted = false;
+  function remember() {
+    if (!useMic || noted) return null;
+    noted = true;
+    return Spots.record(s.id, events, i => stats[i].hit);
   }
   function finish() {
     stopAll();
@@ -971,7 +995,8 @@ Views.songPlay = function (el, [id], ctx) {
       xp = 10 + Math.round(score / 4);
     }
     // Nur ein Durchgang vom Anfang zählt als Ergebnis des Liedes
-    if (from) xp = Math.round(xp / 2); else Store.recordSong(s.id, useMic ? score : 0);
+    if (from) xp = Math.round(xp / 2); else { Store.recordSong(s.id, useMic ? score : 0); Rep.played(s.id, useMic ? score : null); }
+    const run = remember() || {};
     Store.addXp(xp);
     const weak = {};
     if (useMic) chordEv.forEach(({ e, i }) => { if (!stats[i].hit) weak[e.chord] = (weak[e.chord] || 0) + 1; });
@@ -979,6 +1004,9 @@ Views.songPlay = function (el, [id], ctx) {
     // Schwächster Tab-Teil (unter 70 % der Töne)
     const weakTab = useMic ? events.map((e, i) => ({ e, i })).filter(x => x.e.tab && x.i >= from).map(x => { const m = tnotes.filter(n => n.ev === x.i); return { e: x.e, q: m.filter(n => n.hit).length / m.length }; })
       .filter(x => x.q < 0.7).sort((a, b) => a.q - b.q)[0] : null;
+    // Wo hat es gehakt? Nur Wechsel aus diesem Durchgang, die mindestens jedes dritte Mal nicht geklappt haben
+    const spots = Spots.list(events, s.id, bpb, Object.keys(run).filter(k => run[k].miss / run[k].n >= Spots.WEAK)).slice(0, 3);
+    const often = k => run[k].n === 1 ? 'nicht getroffen' : `${run[k].miss} von ${run[k].n} Mal nicht getroffen`;
     const msg = !useMic ? 'Durchgespielt!' : score >= 90 ? 'Hervorragend! 🎉' : score >= 70 ? 'Richtig gut!' : score >= 40 ? 'Gute Fortschritte' : 'Dranbleiben – das wird!';
     el.innerHTML = `<div class="card hero center fade-in" style="padding:28px 16px">
       ${useMic ? UI.ring(score / 100, score + ' %', score >= 70 ? 'var(--good)' : 'var(--accent)').replace('class="ring"', 'class="ring" style="margin:0 auto 10px"') : '<div style="font-size:56px">🎸</div>'}
@@ -991,13 +1019,17 @@ Views.songPlay = function (el, [id], ctx) {
       <div style="color:var(--accent2);font-weight:800;font-size:18px">+${xp} XP</div>
       <div class="spacer"></div>
       <div class="row"><a class="btn ghost grow" href="#/songs/${s.id}">Zum Lied</a><button class="btn primary grow" id="again">Nochmal</button></div>
-    </div>`;
+    </div>
+    ${spots.length ? `<h2>Hier hat es gehakt</h2><p class="small muted" style="margin-top:0">Tippe eine Stelle an, dann läuft sie langsam in Schleife und wird von allein schneller.</p>
+      ${spots.map(x => Spots.row(s.id, x, [x.sec, often(x.key)].filter(Boolean).join(' · '))).join('')}` : ''}
+    <div class="center repdone"><b>Wie sitzt das Lied?</b>${Rep.chips(s.id)}</div>`;
+    Rep.bind(el, s.id);
     el.querySelector('#again').onclick = () => { resetStats(); start(); };
   }
 
   if (useMic) UI.micGate(el, `Damit die App hören kann, ob du die richtigen Akkorde${hasTabs ? ' und Töne' : ''} spielst. Es wird nichts aufgenommen oder gesendet.`, start);
   else { AudioEngine.ensure(); start(); }
-  return stopAll;
+  return () => { stopAll(); remember(); };
 };
 
 /* ---------- Lied hinzufügen / bearbeiten ---------- */
@@ -1386,6 +1418,7 @@ Views.songEdit = function (el, params) {
       if (!armed) { armed = true; e.target.textContent = 'Wirklich löschen? Nochmal tippen'; setTimeout(() => { armed = false; e.target.textContent = 'Lied löschen'; }, 3000); return; }
       Store.s.mySongs = Store.s.mySongs.filter(x => x.id !== existing.id);
       delete Store.s.lyrics[existing.id];
+      Spots.remove(existing.id); Rep.remove(existing.id);
       Store.save();
       location.hash = '#/songs';
     };

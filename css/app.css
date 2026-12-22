@@ -607,3 +607,25 @@ svg.cof { width: 100%; max-width: 300px; height: auto; stroke: none; }
 .llist .exs { text-align: right; }
 .meter.busy > i { width: 40%; animation: karbusy 1.1s ease-in-out infinite alternate; }
 @keyframes karbusy { from { transform: translateX(-20%); } to { transform: translateX(170%); } }
+
+/* Schwere Stellen: Ausschnitt in Schleife */
+.drillhead h2 { margin: 6px 0 2px; font-size: 26px; }
+.drillhead p { margin: 0; }
+.dgrid { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 4px; }
+.dcell { position: relative; overflow: hidden; flex: 0 0 auto; min-width: 0; height: 58px; border-radius: 12px; background: var(--card2); border: 1px solid var(--line); display: grid; place-items: center; font-family: var(--serif); font-weight: 800; font-size: 19px; }
+.dcell i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent-soft2); }
+.dcell span { position: relative; }
+.dcell.now { border-color: var(--accent); color: var(--accent2); }
+.dcell.hit { background: var(--good-soft); border-color: var(--good); color: var(--good); }
+.dcell.miss { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
+.lyric2.dlyr { min-height: 64px; }
+.lyric2.dlyr .sl { font-size: 19px; font-weight: 650; }
+.dlog { display: flex; gap: 6px; min-height: 10px; margin-top: 8px; }
+.dlog i { width: 10px; height: 10px; border-radius: 50%; background: var(--bad); }
+.dlog i.mid { background: var(--warn); }
+.dlog i.hit { background: var(--good); }
+.dmsg { min-height: 22px; margin: 6px 0 10px; text-align: center; font-weight: 650; color: var(--muted); }
+.dmsg.good { color: var(--good); }
+.repchips { margin-top: 12px; }
+.repdone { margin: 14px 0 4px; }
+.repdone .repchips { justify-content: center; margin-top: 8px; }

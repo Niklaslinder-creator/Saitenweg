@@ -53,6 +53,7 @@ Views.pickingPlay = function (el, [id], ctx) {
   Store.s.tabs = Store.s.tabs || {};
   const T = () => (Store.s.tabs[piece.id] = Store.s.tabs[piece.id] || { best: 0, plays: 0 });
   const isSongTab = /^st_/.test(piece.id);
+  const canRep = !isSongTab && !(window.SCALES || []).some(x => x.id === piece.id);   // Tonleitern und Tab-Teile sind keine Stücke
   const editable = !!piece.ascii && !piece.shape && (piece.custom || isSongTab);
   if (isSongTab && T().set) piece = Object.assign({}, piece, T().set);
   // Einstellungen speichern: eigene Tabs direkt, Tabs aus Liedern als Überschreibung (das Lied bleibt unverändert)
@@ -216,6 +217,7 @@ Views.pickingPlay = function (el, [id], ctx) {
     const st = T();
     el.innerHTML = `
       ${piece.desc ? `<p class="small muted" style="margin-top:0">${esc(piece.desc)}</p>` : ''}
+      ${canRep ? Rep.chips('t:' + piece.id) + '<div class="spacer"></div>' : ''}
       <div class="seg" id="modes">${[['time', 'Mitspielen'], ['wait', 'Warten auf mich'], ['listen', 'Anhören']].map(([k, n]) => `<button data-m="${k}" class="${P.mode === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <div id="selBox"></div>
       <div class="card" style="padding:10px 8px 4px"><div class="fretboard" id="fb"></div></div>
@@ -506,7 +508,7 @@ Views.pickingPlay = function (el, [id], ctx) {
     el.querySelectorAll('[data-strum]').forEach(b => b.onclick = () => { const c = getChord(b.dataset.strum); if (c) AudioEngine.strum(c.frets.map((fr, i) => fr < 0 ? null : Music.OPEN_STRINGS[i] + fr).filter(m => m !== null)); });
     bindEx();
     const del = $('#del');
-    if (del) { let armed = false; del.onclick = () => { if (!armed) { armed = true; del.textContent = 'Wirklich löschen? Nochmal tippen'; return; } Store.s.myTabs = Store.s.myTabs.filter(t => t.id !== piece.id); delete Store.s.lyrics[piece.id]; Store.save(); location.hash = '#/picking'; }; }
+    if (del) { let armed = false; del.onclick = () => { if (!armed) { armed = true; del.textContent = 'Wirklich löschen? Nochmal tippen'; return; } Store.s.myTabs = Store.s.myTabs.filter(t => t.id !== piece.id); delete Store.s.lyrics[piece.id]; Rep.remove('t:' + piece.id); Store.save(); location.hash = '#/picking'; }; }
   }
   function bindEx() {
     el.querySelectorAll('.exrow').forEach(b => b.onclick = () => select(ana.ex.find(x => x.key === b.dataset.ex)));
@@ -566,7 +568,7 @@ Views.pickingPlay = function (el, [id], ctx) {
     }
     if (P.mode !== 'listen') {
       $('#score').textContent = `Durchgang ${n + 1}: ${score} %`;
-      if (P.mode === 'time') { if (sel) recordEx(sel.key, score); else { T().best = Math.max(T().best || 0, score); Store.save(); } refreshEx(); }
+      if (P.mode === 'time') { if (sel) recordEx(sel.key, score); else { T().best = Math.max(T().best || 0, score); T().last = Date.now(); Rep.played('t:' + piece.id, score); Store.save(); } refreshEx(); }
       if (score >= 60 || P.mode === 'wait') Store.addXp(2);
     }
     if (P.ramp && P.mode !== 'wait' && score >= 80) {
@@ -590,7 +592,7 @@ Views.pickingPlay = function (el, [id], ctx) {
     const score = Math.round(100 * hits / S.events.length);
     const st = T();
     if (sel) { if (P.mode === 'time') recordEx(sel.key, score); }
-    else { st.plays = (st.plays || 0) + 1; if (P.mode === 'time') st.best = Math.max(st.best || 0, score); Store.save(); }
+    else { st.plays = (st.plays || 0) + 1; st.last = Date.now(); Rep.played('t:' + piece.id, P.mode === 'time' ? score : null); if (P.mode === 'time') st.best = Math.max(st.best || 0, score); Store.save(); }
     const xp = P.mode === 'wait' ? 8 + Math.round(S.events.length / 6) : 10 + Math.round(score / 4);
     Store.addXp(xp);
     refreshEx();
