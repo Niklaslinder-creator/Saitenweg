@@ -255,7 +255,7 @@ window.AudioEngine = (function () {
       periodic = !!r && r.clarity >= 0.8;
       if (r && rms >= (tracking ? L.hold : L.on)) {
         const near = tracking && Math.abs(1200 * Math.log2(r.freq / det.trackF)) < 70;
-        if (rms >= L.on && r.clarity >= 0.55) { freq = r.freq; clarity = r.clarity; held = near && rms < L.on * 1.5; }
+        if (rms >= L.on && r.clarity >= 0.55) { if (window.Wake) Wake.touch(); freq = r.freq; clarity = r.clarity; held = near && rms < L.on * 1.5; }
         else if (near && r.clarity >= 0.5) { freq = r.freq; clarity = r.clarity; held = true; }
         if (freq && (clarity >= 0.75 || held)) {
           det.trackF = near ? det.trackF * 0.6 + freq * 0.4 : freq;
@@ -362,6 +362,7 @@ window.AudioEngine = (function () {
     const ch = chroma();
     const p = detectPitch();
     const level = p ? p.rms : 0;
+    if (level >= gate() && window.Wake) Wake.touch();
     if (!ch || level < gate()) return { score: 0, best: null, ok: false, level };
     const tp0 = Music.parseChord(target);
     if (!tp0) return { score: 0, best: null, ok: false, level };
@@ -462,6 +463,7 @@ window.AudioEngine = (function () {
     let next = c.currentTime + 0.12, tick = 0, timer = null, running = false;
     const startTime = next;
     function run() {
+      if (window.Wake) Wake.touch();
       while (next < c.currentTime + 0.12) {
         const k = tick, t = next;
         if (clicks && k % subdiv === 0) click(t, (k / subdiv) % beatsPerBar === 0);

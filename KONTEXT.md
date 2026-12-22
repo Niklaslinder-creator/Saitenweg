@@ -1,7 +1,7 @@
 # Projektkontext: Saitenweg (Gitarren-Lern-App)
 
 Diese Datei hält den Stand des Projekts fest, damit jede neue Sitzung sofort weiß, worum es geht.
-Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 22.12.2026 (Version 2.9)**
+Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 22.12.2026 (Version 2.10)**
 
 ## Ziel (Wünsche von opkp)
 
@@ -50,11 +50,17 @@ Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 22.12.2026 (V
 | Timing bei Chord-Sheets | „Schläge pro Akkord“ (2/4/8) einstellbar | Chord-Sheets enthalten keine Dauer |
 | Referenz | YouTube-Link pro Lied, eingebettet über youtube-nocookie, wird erst auf Knopfdruck geladen | Einbetten ist erlaubt, Datenschutz |
 | Bibliothek | Bekannte, geschützte Lieder stehen in `js/data-songs-known.js` in Kurzform (Teile + Ablauf), **nur Fakten, nie Text** (`noText: true`). Jedes Lied hat `genre`; Liste nach Genre gruppiert (bekannte zuerst, je 4 als Vorschau), dazu Schwierigkeit und Suche. Neue Lieder nur, wenn Akkorde, Tempo und Video belegt sind: Tempo von karaoke-version.com, Zeilen und Länge über die Zeitmarken bei LRCLIB, Akkorde gegen Chord-Sheets, Video per YouTube-oEmbed | opkp (22.12.): große Bibliothek mit Lagerfeuer-Liedern, nach Genres leichter zu finden; das Repo ist öffentlich |
+| Schwere Stellen | `js/spots.js`, Ansicht `js/views/drill.js` (`#/songs/<id>/drill?t=C>F` oder `?from=<Nr>`). Gemerkt wird der **Wechsel** (gespielte Griffe), nicht die Position, damit es zu geändertem Text, Ablauf oder Schlägen passt: `Store.s.spots[Lied][„C>F“] = {r: Anteil verpasst (gleitend), n, last, t: sauber bis … %}`, ab r ≥ 0,34 schwer. Auch abgebrochene Durchgänge zählen; wird fast nichts erkannt (< 10 %), wird nichts gemerkt. Ausschnitt: mindestens 2 ganze Takte. Tempo: Start bei 70 %, +5 % je sauberem Durchgang, −5 % nach zwei schlechten; zweimal sauber im Originaltempo = geschafft | Wunsch von opkp (22.12.): schwere Stellen in Akkord-Liedern gezielt üben, bisher gab es das nur bei Tabs |
+| Tagestraining | Akkordwechsel aus den drei schwersten Paaren der eigenen Lieder (letzte 21 Tage), danach dieselbe Stelle im Lied. Lied des Tages: was gerade gelernt wird, ab und zu etwas zum Auffrischen; ohne Repertoire wie vorher | Wunsch von opkp (22.12.) |
+| Repertoire | `js/repertoire.js`, `Store.s.rep[Lied-id oder 't:'+Tab-id] = {st: learn/can, last, from, step}`. Auffrischen nach 1, 2, 4, 8 Wochen, unter 60 % wieder nach einer Woche | Wunsch von opkp (22.12.) |
+| Sicherung | `js/backup.js`: Karte auf der Startseite, wenn es Neues gibt und die letzte Sicherung 14 Tage her ist. Am iPhone über das Teilen-Menü (`navigator.share` mit Datei → „In Dateien sichern“ → iCloud Drive), sonst Download. Fremde Dateien werden beim Einspielen abgelehnt | opkp nutzt die App über den Home-Bildschirm, die Daten liegen nur dort |
+| Bildschirm | `js/wake.js`: Screen Wake Lock auf Spiel- und Übeseiten, nach 10 Minuten ohne Berührung, Takt oder Ton aus. Als Home-Bildschirm-App erst ab iOS 18.4 (WebKit-Bug 254545) | Beide Hände sind an der Gitarre |
+| Originalvideo | `js/views/video.js` (`#/songs/<id>/video`): Das Video gibt den Takt vor (offizielle YouTube-IFrame-API, wird erst dort geladen), Akkorde folgen seiner Zeit, auch bei Pause, Spulen und 50/75 %. Einsatz einmal antippen, bei Bedarf weitere Teile; gespeichert in `songPrefs.vid`. Mikrofon ist dort aus (würde das Video mithören) | opkp (22.12.): gern, solange nicht zu aufwendig. Mit dem echten YouTube-Player geprüft: Start, 50 %, Pause, Spulen |
 | Design | Themen „Holz“ (dunkel, Standard) und „Papier“ (hell), Serifen-Überschriften, Notenlinien-Motiv | Wunsch: musikalischer, weniger Sci-Fi |
 | Notennamen | Standard deutsch (H statt B), umschaltbar | opkp schreibt Deutsch |
 | Name | „Saitenweg“ ist Arbeitstitel | opkp kann ihn jederzeit ändern |
 
-## Stand (Version 2.9)
+## Stand (Version 2.10)
 
 Arbeitsordner: `/mnt/project-files/gitarren-app/` (Projektdateien) und Git-Repo (siehe oben). Kopie am Mac: `~/IdeaProjects/Saitenweg/` (Stand von Version 1.0, wird bei Gelegenheit aktualisiert).
 
@@ -80,7 +86,6 @@ Fertig:
 - Muster-Liste bekannter Lieder erweitern (`js/data-rhythms.js`)
 - Tab-Screenshots in Schriften mit Ligaturen werden noch nicht sicher gelesen
 - Mehr Tonleiter-Lagen (CAGED), Akkord-Umkehrungen
-- Synchronisation Video ↔ Lauflinie
 - Fortschritt zwischen iPhone und Mac abgleichen (z. B. per Datei)
 
 ## Verlauf
@@ -100,3 +105,4 @@ Fertig:
 - 22.12.2026 nachts: Bibliothek von 37 auf 107 Einträge erweitert (70 bekannte Lieder ohne Text), Genres, Schwierigkeit und Suche in der Liederliste. Akkorde wurden nicht gegen die Aufnahmen gehört; alle 70 sind mit mindestens einem veröffentlichten Chord-Sheet verglichen (Rückmeldung von opkp: nichts Ungeprüftes einbauen). Dabei korrigiert: Blowin' in the Wind (Strophe und Refrain), Sound of Silence (ein Wechsel), Let It Be (Lauf vor dem Solo und Schluss), Good Riddance (Zwischenspiele); lange Solos und Ausblenden sind gekürzt (z. B. Hey Jude, No Woman No Cry, Zombie, With or Without You). Noch nicht belegt und deshalb weggelassen: u. a. Westerland, Tage wie diese, Griechischer Wein, The Boxer, Summer of ’69, Losing My Religion. Teil von Version 2.9.
 - 22.12.2026 nachts: Lieder von 11 auf 35 gemeinfreie erweitert (deutsch und englisch), alle mit YouTube-Referenzvideo, Tempo nach Aufnahme bzw. Richtwert; eigene Lieder ohne Link bekommen „Auf YouTube suchen“. Teil von Version 2.8. Version 2.8 = PR #6, #7 und #8 zusammen, Veröffentlichung von opkp am 22.12.2026 freigegeben.
 - 22.12.2026 nachts: Version 2.9 (Wunsch von opkp): Mitsingen bei Tabs und Songtexte automatisch laden, siehe Tabelle oben. Getestet mit Playwright-Chromium, nachgestellter Textdatenbank und 240 künstlichen Liedern (Tempo bis ±7 % daneben, mit und ohne Zeitmarken: bei 239 von 240 sitzt jede Zeile richtig). Danach mit der echten LRCLIB geprüft: Alle 70 Lieder der neuen Bibliothek werden gefunden, jede Textzeile hat einen Platz, die Abstände der Zeilen weichen im Mittel einen Viertel Takt von der Aufnahme ab. LRCLIB bremst bei vielen schnellen Anfragen (429), die App wartet dann kurz.
+- 22.12.2026 abends: Version 2.10 (Wünsche von opkp nach einer Ideenliste): schwere Stellen in Schleife üben, Tagestraining aus eigenen Liedern, Repertoire mit Auffrischen, Erinnerung an die Sicherung, Bildschirm bleibt an, zum Originalvideo mitspielen. Getestet mit Playwright-Chromium: Lied mit echtem Tonsignal am simulierten Mikrofon (nur C klingt, genau die anderen Wechsel werden als schwer erkannt), Schleife bis Originaltempo, 7145 Ausschnitte aller Lieder geprüft, Video mit dem echten YouTube-Player. Am iPhone noch nicht getestet.

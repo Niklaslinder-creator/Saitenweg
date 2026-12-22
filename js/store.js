@@ -13,6 +13,8 @@ window.Store = (function () {
     tuned: 0,
     mySongs: [],
     lyrics: {},          // geladene oder eingefügte Songtexte: Lied- oder Tab-id -> Text (nur auf diesem Gerät)
+    spots: {},           // schwere Akkordwechsel pro Lied, siehe spots.js
+    rep: {},             // Repertoire: was du gerade lernst und was du kannst, siehe repertoire.js
     path: {},            // manuell abgehakte Lernpfad-Schritte
     onboarded: false,
     skill: 0,            // 0 neu, 1 ein paar Akkorde, 2 schon länger         // eigene Lieder aus dem Editor
@@ -27,7 +29,7 @@ window.Store = (function () {
       return Object.assign(structuredClone(defaults), s, { settings: Object.assign({}, defaults.settings, s.settings || {}) });
     } catch (e) { return structuredClone(defaults); }
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { window.dispatchEvent(new Event('savefail')); } }
 
   function today(d = new Date()) {
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -79,7 +81,12 @@ window.Store = (function () {
     state.chords[name] = c; save();
   }
   function exportJson() { return JSON.stringify(state, null, 2); }
-  function importJson(txt) { const s = JSON.parse(txt); state = Object.assign(structuredClone(defaults), s); save(); }
+  function importJson(txt) {
+    const s = JSON.parse(txt);
+    if (!s || typeof s !== 'object' || !s.days || !s.settings) throw new Error('keine Saitenweg-Sicherung');   // fremde Datei: nichts überschreiben
+    state = Object.assign(structuredClone(defaults), s, { settings: Object.assign({}, defaults.settings, s.settings) });
+    save();
+  }
   function reset() { state = structuredClone(defaults); save(); }
 
   return {

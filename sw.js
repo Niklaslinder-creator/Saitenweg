@@ -4,8 +4,8 @@
 const CACHE = 'saitenweg-v13';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/data-rhythms.js', 'js/ocr.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/patterns.js', 'js/scales.js', 'js/notation.js', 'js/data-theory.js', 'js/lyrics.js',
-  'js/views/home.js', 'js/views/tuner.js', 'js/views/songs.js', 'js/views/practice.js', 'js/views/theory.js', 'js/views/picking.js', 'js/views/scales.js', 'js/views/rhythm.js', 'js/views/routine.js', 'js/views/record.js', 'js/views/tools.js', 'js/app.js',
+  'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/data-rhythms.js', 'js/ocr.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/patterns.js', 'js/scales.js', 'js/notation.js', 'js/data-theory.js', 'js/lyrics.js', 'js/spots.js', 'js/repertoire.js', 'js/backup.js', 'js/wake.js',
+  'js/views/home.js', 'js/views/tuner.js', 'js/views/songs.js', 'js/views/drill.js', 'js/views/video.js', 'js/views/practice.js', 'js/views/theory.js', 'js/views/picking.js', 'js/views/scales.js', 'js/views/rhythm.js', 'js/views/routine.js', 'js/views/record.js', 'js/views/tools.js', 'js/app.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
   'js/data-songs-known.js', 'js/score.js', 'js/files.js',
 ];

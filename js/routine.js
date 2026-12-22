@@ -1,5 +1,5 @@
 /* Tagestraining: ein kurzer, abwechslungsreicher Übungsplan für heute (ca. 15 Minuten).
-   Wird einmal pro Tag aus deinem Fortschritt erzeugt: schwache Akkorde, langsame Wechsel, nächste Schritte im Lernpfad. */
+   Wird einmal pro Tag aus deinem Fortschritt erzeugt: schwache Akkorde, Wechsel, die in deinen Liedern haken, nächste Schritte im Lernpfad. */
 window.Routine = (function () {
   // Zufall, der für einen Tag gleich bleibt
   function seeded(seed) { let x = seed; return () => { x = (x * 1103515245 + 12345) % 2147483648; return x / 2147483648; }; }
@@ -24,10 +24,13 @@ window.Routine = (function () {
     const weak = pool.sort((a, b) => rate(a) - rate(b) || rnd() - 0.5).slice(0, 3);
     items.push({ id: 'chords', icon: 'chord', min: 2, title: 'Akkorde festigen', sub: weak.map(Music.displayChord).join(', ') + ' – je 3× sauber', link: '#/practice/chord-trainer?chords=' + weak.join(',') });
 
-    // 3) Akkordwechsel: das Paar mit dem schwächsten Rekord
+    // 3) Akkordwechsel: was in deinen Liedern hakt (eines der drei schlimmsten Paare, damit es nicht jeden Tag
+    //    dasselbe ist), danach dieselbe Stelle im Lied. Noch keine Lieder gespielt: das Paar mit dem schwächsten Rekord
+    const hard = Spots.pairs().slice(0, 3), spot = hard[Math.floor(rnd() * rnd() * hard.length)];
     const pairs = skill >= 2 ? [['C', 'F'], ['G', 'Bm'], ['Am', 'E'], ['D', 'A'], ['Em', 'C'], ['F', 'G']] : [['Em', 'G'], ['C', 'G'], ['Am', 'C'], ['D', 'G'], ['Am', 'E']];
-    const pr = pairs.map(p => ({ p, r: s.changes[p.join('-')] || 0 })).sort((a, b) => a.r - b.r || rnd() - 0.5)[0];
-    items.push({ id: 'changes', icon: 'swap', min: 1, title: 'Akkordwechsel', sub: `${pr.p.map(Music.displayChord).join(' ⇄ ')}${pr.r ? ` · Rekord ${pr.r}/min` : ''}`, link: '#/practice/changes?pair=' + pr.p.join(',') });
+    const pr = spot ? { p: spot.pair, r: s.changes[spot.pair.join('-')] || 0 } : pairs.map(p => ({ p, r: s.changes[p.join('-')] || 0 })).sort((a, b) => a.r - b.r || rnd() - 0.5)[0];
+    items.push({ id: 'changes', icon: 'swap', min: 1, title: 'Akkordwechsel', sub: `${pr.p.map(Music.displayChord).join(' ⇄ ')}${spot ? ` · hakt in „${spot.song.title}“` : pr.r ? ` · Rekord ${pr.r}/min` : ''}`, link: '#/practice/changes?pair=' + encodeURIComponent(pr.p.join(',')) });
+    if (spot) items.push({ id: 'spot', icon: 'note', min: 3, title: 'Schwere Stelle', sub: `${Spots.label(spot.key)} in „${spot.song.title}“, langsam steigern`, link: Spots.link(spot.song.id, spot.key) });
 
     // 4) Rhythmus
     const pats = ['pop', 'country', 'ballad2', 'du8', 'chuck', 'offbeat'];
@@ -49,7 +52,14 @@ window.Routine = (function () {
     const tq = topics.sort((a, b) => a.best - b.best || a.r - b.r)[0].t;
     items.push({ id: 'theory', icon: 'book', min: 2, title: 'Theorie', sub: tq.title + ' – 10 Fragen', link: '#/theory/' + tq.id });
 
-    // 7) Lied: aktuelles Lied im Lernpfad, sonst eigenes oder zuletzt gespieltes, sonst passendes
+    // 7) Lied: was du gerade lernst (am längsten nicht gespielt zuerst), ab und zu etwas zum Auffrischen
+    const learn = Rep.learning()[0], old = Rep.due()[0];
+    const rep = old && (!learn || rnd() < 0.34) ? old : learn;
+    if (rep) {
+      items.push({ id: 'song', icon: 'note', min: 4, title: rep === old ? 'Auffrischen' : 'Lied spielen', sub: rep.title, link: rep.href });
+      return items;
+    }
+    // Repertoire noch leer: aktuelles Lied im Lernpfad, sonst eigenes oder zuletzt gespieltes, sonst passendes
     const stepSong = PATH.find(st => st.type === 'song' && !Path.done(st));
     const all = allSongs();
     const recent = all.filter(x => (s.songs[x.id] || {}).last).sort((a, b) => s.songs[b.id].last - s.songs[a.id].last)[0];

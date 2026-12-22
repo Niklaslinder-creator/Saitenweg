@@ -12,6 +12,14 @@ Views.home = function (el) {
   const days = Store.last7();
   const maxD = Math.max(goal, ...days.map(d => d.xp));
   const wd = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  // Lieder, die du kannst und die lange nicht dran waren
+  const refresh = () => {
+    const due = Rep.due();
+    if (!due.length) return '';
+    const x = due[0];
+    return `<a class="list-item" href="${due.length > 1 ? '#/songs' : x.href}" style="margin-top:10px"><div class="ic green">${ICON.note}</div>
+      <div class="meta"><b>Mal wieder spielen: ${esc(x.title)}</b><span>${due.length > 1 ? `und ${due.length - 1} ${due.length > 2 ? 'weitere' : 'weiteres'} aus deinem Repertoire` : Rep.ago(x.last)}</span></div></a>`;
+  };
 
 
   el.innerHTML = `
@@ -30,6 +38,8 @@ Views.home = function (el) {
     </div>
 
     ${Routine.html(true)}
+    ${Backup.card()}
+    ${refresh()}
 
     <div class="row" style="margin:22px 0 10px"><h2 class="grow" style="margin:0">Dein Weg${Path.current() >= 0 ? `<span class="small muted" style="font-family:inherit;font-weight:600;margin-left:8px">${UI.esc(Path.chapterOf(Path.current()))}</span>` : ''}</h2><a class="small" style="color:var(--accent2);font-weight:700" href="#/path">Alle ${PATH.length} Schritte</a></div>
     ${pathPreview()}
@@ -56,6 +66,7 @@ Views.home = function (el) {
       <div class="meta"><b>Einstellungen</b><span>Notennamen, Tagesziel, Mikrofon, Daten sichern</span></div>
     </a>
   `;
+  Backup.bind(el);
 };
 
 function pathItem(step, i, cur) {
@@ -184,7 +195,8 @@ Views.settings = function (el) {
     </div>
     <h2>Deine Daten</h2>
     <div class="card">
-      <p class="small muted" style="margin-top:0">Alles bleibt auf diesem Gerät gespeichert, es gibt kein Konto. Ins Internet geht nur die Suche nach Songtexten (Titel und Interpret) und ein Video, wenn du es öffnest. Zum Umziehen auf ein anderes Gerät kannst du eine Sicherung exportieren.</p>
+      <p class="small muted" style="margin-top:0">Alles bleibt auf diesem Gerät gespeichert, es gibt kein Konto. Ins Internet geht nur die Suche nach Songtexten (Titel und Interpret) und ein YouTube-Video, wenn du es öffnest. Mach deshalb ab und zu eine Sicherung: Am iPhone wählst du „In Dateien sichern“ und dann zum Beispiel iCloud Drive. Damit ziehst du auch auf ein anderes Gerät um. Aufnahmen sind nicht dabei.</p>
+      <p class="small" id="bkWhen">${Backup.when()}</p>
       <div class="row wrap">
         <button class="btn small" id="exp">Sicherung exportieren</button>
         <label class="btn small" style="cursor:pointer">Sicherung importieren<input type="file" id="imp" accept="application/json" hidden></label>
@@ -192,7 +204,7 @@ Views.settings = function (el) {
       </div>
     </div>
     <button class="btn ghost block small" id="intro">Einführung nochmal ansehen</button>
-    <p class="small muted center">Saitenweg · Version 2.9</p>
+    <p class="small muted center">Saitenweg · Version 2.10</p>
   `;
   const $ = id => el.querySelector(id);
   $('#sGerman').onchange = e => { s.german = e.target.checked; Music.setGerman(s.german); Store.save(); };
@@ -223,17 +235,11 @@ Views.settings = function (el) {
   $('#sGoal').oninput = e => { s.dailyGoal = +e.target.value; $('#goalV').textContent = s.dailyGoal + ' XP'; Store.save(); };
   $('#sSens').oninput = e => { s.sensitivity = +e.target.value; $('#sensV').textContent = Math.round(s.sensitivity * 100) + ' %'; Store.save(); };
   $('#sA4').oninput = e => { s.a4 = +e.target.value; $('#a4V').textContent = s.a4 + ' Hz'; Store.save(); };
-  $('#exp').onclick = () => {
-    const blob = new Blob([Store.exportJson()], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'saitenweg-sicherung-' + Store.today() + '.json';
-    a.click();
-  };
+  $('#exp').onclick = async () => { if (await Backup.run()) { $('#bkWhen').textContent = Backup.when(); UI.toast('Gesichert'); } };
   $('#imp').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     try { Store.importJson(await f.text()); UI.toast('Sicherung geladen'); location.hash = '#/'; }
-    catch (err) { UI.toast('Datei konnte nicht gelesen werden'); }
+    catch (err) { UI.toast('Das ist keine Saitenweg-Sicherung. Es wurde nichts geändert.', 3500); }
   };
   $('#intro').onclick = () => { location.hash = '#/welcome'; };
   let armed = false;

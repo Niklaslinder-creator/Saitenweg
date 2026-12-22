@@ -18,7 +18,7 @@ Die App liegt auf GitHub Pages: **https://niklaslinder-creator.github.io/Saitenw
 Neue Versionen lädt die App automatisch, wenn du sie mit Internet öffnest (eventuell einmal schließen und neu öffnen).
 
 Fortschritt und eigene Lieder liegen pro Gerät (iPhone und Mac getrennt). Übertragen geht über
-Einstellungen → „Sicherung exportieren“ / „importieren“.
+Einstellungen → „Sicherung exportieren“ / „importieren“. Am iPhone „In Dateien sichern“ wählen, zum Beispiel in iCloud Drive. Die App erinnert ab und zu daran.
 
 ## Am Mac
 
@@ -64,6 +64,10 @@ Eigene Dateien:
 - `js/tabs.js` – Tab-Parser (Text-Tabs mit Takt-Raster, eingebaute Stücke), `js/patterns.js` – Muster-Erkennung in Tabs (Bausteine, Zupfmuster, Akkordfolge)
 - `js/strum.js` – Anschlagmuster (Achtel/16tel/Triolen, Basston, Vorspielen per Mikrofon), `js/data-rhythms.js` – Muster bekannter Lieder,
 - `js/ocr.js` – Screenshot-Erkennung (Akkorde an die richtige Silbe, Bilder und Spalten zusammensetzen, Strumming-Pfeile und Tabs lesen), `js/tabs.js` – Tab-Stücke und Text-Tab-Import, `js/scales.js` – Tonleitern
+- `js/spots.js`, `js/views/drill.js` – schwere Akkordwechsel pro Lied merken und in Schleife üben
+- `js/repertoire.js` – „Lerne ich gerade“ / „Kann ich“ und Auffrischen
+- `js/backup.js`, `js/wake.js` – Sicherung mit Erinnerung, Bildschirm beim Spielen anlassen
+- `js/views/video.js` – zum Originalvideo mitspielen (lädt dafür die Player-Schnittstelle von YouTube)
 - `js/lyrics.js` – Songtexte: Suche bei LRCLIB, Zeitmarken in Schläge umrechnen, Text auf Akkorde und Tabs verteilen, Karaoke-Anzeige
 - `js/notation.js` – Notensystem als SVG, `js/path.js` – Lernpfad, `js/routine.js` – Tagestraining
 - `js/store.js` – Fortschritt in `localStorage`
