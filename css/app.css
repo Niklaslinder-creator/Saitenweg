@@ -357,6 +357,7 @@ body.welcome-mode main { padding-top: calc(24px + var(--safe-t)); }
 .tabwrap { margin: 6px 0 10px; }
 .tabwrap .tabblock { margin-bottom: 6px; }
 .ocrprog { margin-top: 12px; }
+#eDrop.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
 label.btn.disabled { opacity: .5; pointer-events: none; }
 .patmini .strum .sc { padding: 4px 0 3px; }
 .patmini .strum .sc .g { font-size: 16px; height: 20px; line-height: 20px; }

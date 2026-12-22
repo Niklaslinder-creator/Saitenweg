@@ -233,9 +233,9 @@ window.Lyrics = (function () {
     const aligned = /\S\s{2,}\S/.test(t) || ind + lead >= segs[0].c0 + 3 || t.length > width * 0.6;
     if (!aligned) return { x: t, b: b0, e: b0 + (b1 - b0) * 0.9, w: spread(t, b0, b0 + (b1 - b0) * 0.9) };
     const at = c => { const s = segs.find(q => c < q.c0 + q.w + 1) || z; return Math.min(s.b + s.len, s.b + Math.max(0, (c - s.c0) / s.w) * s.len); };
-    // Doppelte Leerzeichen dienen nur der Ausrichtung
+    // Doppelte Leerzeichen dienen nur der Ausrichtung; „A-   ma-   zing“ ist ein Wort mit einer Stelle je Silbe
     let out = '', w = [];
-    wordsOf(t).forEach(q => { out += (out ? ' ' : ''); w.push([out.length, at(ind + lead + q.p)]); out += q.s; });
+    wordsOf(t).forEach(q => { out += (out && !/\p{L}-$/u.test(out) ? ' ' : ''); w.push([out.length, at(ind + lead + q.p)]); out += q.s; });
     const last = w[w.length - 1][1];
     return { x: out.replace(/ - /g, '-'), b: w[0][1], e: Math.max(last + 0.5, Math.min(b1, last + 1)), w: / - /.test(out) ? spread(out.replace(/ - /g, '-'), w[0][1], last + 0.5) : w };
   }
@@ -264,7 +264,7 @@ window.Lyrics = (function () {
     r.blocks.forEach((b, k) => {
       const segs = r.segs.map((s, i) => {
         const len = (i + 1 < r.bars.length ? r.bars[i + 1] : r.total) - r.bars[i];
-        return { block: s.block, c0: s.c0 + r.phase, w: len / r.step * r.unitCols, b: r.bars[i], len };   // Spalte des ersten Tons = Schlag 1
+        return { block: s.block, c0: s.c0 + (s.grid ? s.grid.phase : r.phase), w: len / r.step * (s.grid ? s.grid.unit : r.unitCols), b: r.bars[i], len };   // Spalte des ersten Tons = Schlag 1
       }).filter(s => s.block === k);
       const mine = use.filter(u => u.blk === k);
       if (segs.length && mine.length) out.push(...stack(mine.map(u => ({ text: u.row, ind: 0 })), segs));
