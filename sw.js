@@ -1,5 +1,5 @@
 /* Offline-Cache: die App funktioniert nach dem ersten Öffnen auch ohne Internet.
-   Die Texterkennung (vendor/tesseract, ca. 5 MB) wird nicht vorab geladen, sondern beim ersten Gebrauch
+   Texterkennung, PDF-Leser und Noten-Leser (vendor/, zusammen ca. 8 MB) werden nicht vorab geladen, sondern beim ersten Gebrauch
    (dann landet sie über den fetch-Handler ebenfalls im Cache). */
 const CACHE = 'saitenweg-v13';
 const FILES = [
@@ -7,7 +7,7 @@ const FILES = [
   'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/data-rhythms.js', 'js/ocr.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/patterns.js', 'js/scales.js', 'js/notation.js', 'js/data-theory.js', 'js/lyrics.js', 'js/spots.js', 'js/repertoire.js', 'js/backup.js', 'js/wake.js',
   'js/views/home.js', 'js/views/tuner.js', 'js/views/songs.js', 'js/views/drill.js', 'js/views/video.js', 'js/views/practice.js', 'js/views/theory.js', 'js/views/picking.js', 'js/views/scales.js', 'js/views/rhythm.js', 'js/views/routine.js', 'js/views/record.js', 'js/views/tools.js', 'js/app.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/data-songs-known.js',
+  'js/data-songs-known.js', 'js/score.js', 'js/files.js',
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
@@ -15,7 +15,7 @@ self.addEventListener('activate', e => {
   self.clients.claim();
 });
 // Netzwerk zuerst (damit Updates sofort ankommen), sonst Cache.
-// Ausnahme: die Texterkennung in vendor/ ändert sich nie, die kommt direkt aus dem Cache.
+// Ausnahme: die Bibliotheken in vendor/ ändern sich nie, die kommen direkt aus dem Cache.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   // Fremde Server (Songtext-Suche) nicht zwischenspeichern: Texte liegen im Speicher der App, eine Suche soll immer frisch sein

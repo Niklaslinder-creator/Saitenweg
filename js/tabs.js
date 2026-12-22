@@ -90,6 +90,22 @@ window.Tabs = (function () {
   }
   // Text hinter dem letzten Taktstrich (z. B. "x2") gehört nicht zu den Tönen
   function cutTail(l) { const k = l.lastIndexOf('|'); return k > 3 && !/[-–]/.test(l.slice(k)) ? l.slice(0, k + 1) : l; }
+  /* Zählzeiten über einer Tab ("1   &   2   &"): Stehen sie in jedem Takt genau gleich weit auseinander, ist damit
+     die Breite eines Schlags bekannt und der Rhythmus eindeutig → [{phase, unit (Spalten je Achtel), n}] je Takt, sonst null. */
+  function countGrid(line, segs) {
+    if (!line || !/^[\s\d&+uea.|]+$/.test(line) || !/1\s*(?:e\s*)?[&+u]/.test(line) || !segs.length) return null;
+    const list = segs.map(sg => {
+      const pts = [];
+      for (let c = 0; c < sg.w; c++) { const ch = line[sg.c0 + c]; if (ch && /[\d&+u]/.test(ch)) pts.push({ c, d: /\d/.test(ch) ? +ch : 0 }); }
+      return pts;
+    });
+    let d = 0;
+    list.forEach(p => { const k = p.filter(x => x.d); if (!d && k.length > 1) d = k[1].c - k[0].c; });
+    list.forEach(p => { if (!d && p.length > 1 && !p[1].d) d = (p[1].c - p[0].c) * 2; });
+    if (d < 2) return null;
+    const ok = list.every(p => p.length && p[0].d === 1 && p[0].c < d && p.filter(x => x.d).every((x, i) => x.d === (i % 9) + 1 && x.c === p[0].c + i * d));
+    return ok ? list.map((p, i) => ({ phase: p[0].c, unit: d / 2, n: Math.max(1, Math.min(p.filter(x => x.d).length * 2, Math.round((segs[i].w - p[0].c) / (d / 2)))) })) : null;
+  }
   function parseAscii(text, stepBeats = 0.5) {
     const rows = String(text || '').replace(/\r/g, '').split('\n');
     const blocks = [], blockRows = [];   // blockRows: Zeilen der Tab im Text (für Liedtext darunter)
@@ -125,6 +141,8 @@ window.Tabs = (function () {
       }
       close(L);
     });
+    const grids = blocks.map((b, k) => countGrid(rows[blockRows[k].from - 1], segs.filter(sg => sg.block === k)));
+    if (grids.length && grids.every(Boolean)) grids.forEach((g, k) => segs.filter(sg => sg.block === k).forEach((sg, i) => { sg.grid = g[i]; }));
     // leere Takte am Anfang und Ende weglassen
     while (segs.length && !segs[0].cols.length) segs.shift();
     while (segs.length && !segs[segs.length - 1].cols.length) segs.pop();
@@ -148,7 +166,7 @@ window.Tabs = (function () {
       bars.push(t * stepBeats);
       let lastU = -1;
       sg.cols.forEach(cl => {
-        const u = Math.max(0, (cl.c - phase) / unit);
+        const u = Math.max(0, sg.grid ? (cl.c - sg.grid.phase) / sg.grid.unit : (cl.c - phase) / unit);
         const prev = ev[ev.length - 1];
         const start = (t + u) * stepBeats;
         if (prev && Math.abs(prev.start - start) < 1e-6) prev.notes.push(...cl.notes.filter(n => !prev.notes.some(p => p.s === n.s)));
@@ -159,6 +177,7 @@ window.Tabs = (function () {
       // |-0-1-2-3-4-5-6--| (16 Spalten, letzter Platz leer) sind 8 Schritte, nicht 7
       const m = sg.w / unit;
       if (n % 4 && n % 3 && m === n + 1 && (m % 4 === 0 || m % 3 === 0)) n = m;
+      if (sg.grid) n = Math.max(sg.grid.n, Math.floor(lastU) + 1);
       segSteps.push(n);
       t += n;
     });

@@ -566,5 +566,5 @@ window.Sheet = (function () {
     return out.trim();
   }
 
-  return { normalize, isChord, parse, looksGerman, sectionsOf, rawSections, setOverlay, placeChords, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, sectionHtml, isTabLine, isRepeatLine, tabGroups, timeline, parts, toText, sectionName };
+  return { normalize, isChord, parse, looksGerman, sectionsOf, rawSections, setOverlay, placeChords, transpose, simplify, difficulty, chordCounts, mapper, bestCapo, variantScore, soundingKey, lineHtml, sectionHtml, isTabLine, isTabNote, isRepeatLine, tabGroups, timeline, parts, toText, sectionName };
 })();

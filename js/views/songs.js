@@ -181,7 +181,7 @@ Views.songs = function (el) {
     ${mine.map(row).join('')}
     <a class="list-item" href="#/songs/new" style="border-style:dashed">
       <div class="cover" style="background:var(--card2);color:var(--accent);font-size:28px">+</div>
-      <div class="meta"><b>Lied hinzufügen</b><span>Screenshots auswählen oder Chord-Sheet bzw. Tab einfügen</span></div></a>
+      <div class="meta"><b>Lied hinzufügen</b><span>PDF, Datei oder Screenshots auswählen oder Text einfügen</span></div></a>
     <h2>Fingerpicking</h2>
     <a class="list-item" href="#/picking"><div class="ic green">${ICON.note}</div>
       <div class="meta"><b>Fingerpicking & Tabs</b><span>Zupfmuster und Stücke mit Tab-Ansicht und Griffbrett</span></div></a>
@@ -1068,11 +1068,14 @@ Views.songEdit = function (el, params) {
   const rhy = { main: r0 ? r0.p : '', refrain: r0 && r0.parts ? (r0.parts.Refrain || '') : '', src: r0 ? (r0.src || '') : '', desc: r0 ? (r0.desc || '') : '', alts: existing && existing.rhythms ? existing.rhythms.slice(1) : [], touched: !!r0, known: null };
   const lang = Store.s.settings.ocrLang || 'eng';
   el.innerHTML = `
-    <div class="card hero">
+    <div class="card hero" id="eDrop">
       <b style="font-size:17px">So kommt ein Lied in die App</b>
-      <p class="small" style="margin:6px 0 12px">Mach <b>Screenshots</b> vom Lied (z. B. in Ultimate Guitar oder auf einer Akkord-Webseite) und wähle sie hier aus, gern mehrere hintereinander. Die App liest Akkorde, Text, Abschnitte, Capo und Tabs selbst heraus, direkt auf dem Handy. Oder kopiere den Text und füge ihn unten ein. <b>Tabs und Akkorde dürfen gemischt sein</b>, z. B. ein gezupftes Intro und danach Akkorde mit Text.</p>
-      <label class="btn primary block" for="eImg">${ICON.camera} Screenshots auswählen</label>
+      <p class="small" style="margin:6px 0 12px">Wähle ein <b>PDF</b> (alle Seiten auf einmal), eine andere <b>Datei</b> oder <b>Screenshots</b>, gern mehrere zusammen. Die App liest Akkorde, Text, Capo, Strumming und Tabs selbst heraus, direkt auf dem Gerät. Oder füge unten kopierten Text ein. <b>Tabs und Akkorde dürfen gemischt sein</b>, z. B. ein gezupftes Intro und danach Akkorde mit Text.</p>
+      <label class="btn primary block" for="eFile">${ICON.file} PDF oder Datei auswählen</label>
+      <label class="btn block" for="eImg" style="margin-top:8px">${ICON.camera} Screenshots auswählen</label>
+      <input type="file" id="eFile" multiple style="display:none">
       <input type="file" id="eImg" accept="image/*" multiple style="display:none">
+      <p class="small muted" style="margin:10px 0 0">Geht auch: Word, Text, ChordPro, Guitar Pro, MusicXML, RTF und OpenDocument.</p>
       <div class="row small" style="margin-top:10px;gap:8px"><span class="muted grow">Sprache des Liedtexts</span>
         <div class="seg" id="eLang" style="margin:0;width:auto">${[['eng', 'Englisch'], ['deu', 'Deutsch']].map(([k, n]) => `<button data-l="${k}" class="${lang === k ? 'on' : ''}" style="padding:6px 12px">${n}</button>`).join('')}</div></div>
       <div id="ocrBox"></div>
@@ -1224,6 +1227,7 @@ Views.songEdit = function (el, params) {
       ${groups.length ? `<p class="small">Tabs und Akkorde sind verbunden: Beim Mitspielen laufen die Tab-Teile${groups.some(g => g.sec) ? ` (${[...new Set(groups.map(g => g.sec).filter(Boolean))].map(esc).join(', ')})` : ''} an ihrer Stelle im Lied mit und gehen direkt in die Akkorde über.</p>` : ''}
       ${unread ? '<p class="small" style="color:var(--warn)">Eine Tab konnte ich nicht lesen. Sie braucht 6 Zeilen direkt untereinander, eine pro Saite.</p>' : ''}
       ${parsed.bad.length ? `<p class="small" style="color:var(--warn)">Nicht verstanden: ${parsed.bad.map(esc).join(', ')}</p>` : ''}
+      ${groups.length && parsed.sections.every(sec => sec.lines.every((l, k) => l.tab || !(l.chords || []).length || (!l.lyric.trim() && l.over !== false && sec.lines[k + 1] && sec.lines[k + 1].tab))) ? `<div class="card hintcard"><b>Die Akkorde benennen hier nur die Griffe der Tab</b><p class="small" style="margin:6px 0 10px">Als Fingerpicking-Stück bekommst du dafür die Bausteine zum Üben. Mit „Speichern“ unten wird es ein Lied.</p><button class="btn small primary" id="eTabSave">Als Fingerpicking-Tab speichern</button></div>` : ''}
       <div class="card sheet2" style="margin-top:12px;max-height:340px;overflow:auto">${parsed.sections.slice(0, 3).map(sec => `<div class="sec">${sec.name ? `<div class="secname">${esc(sec.name)}</div>` : ''}${Sheet.sectionHtml(sec, c => c, 'x').map(x => x.html).join('')}</div>`).join('')}</div>`;
     }
     $('#ePrev').innerHTML = html;
@@ -1235,11 +1239,17 @@ Views.songEdit = function (el, params) {
   function saveAsTab() {
     // Steht Liedtext zwischen den Tab-Zeilen, bleibt er dabei
     const ascii = Lyrics.inTab($('#eText').value, Tabs.parseAscii($('#eText').value, 0.5)) ? $('#eText').value : tabAscii();
-    const step = +($('#tStep') || { value: 0.5 }).value;
+    const g0 = Tabs.guessStep(Tabs.parseAscii(ascii, 0.5), bpbNow());
+    const step = +($('#tStep') || { value: g0 ? g0.step : 0.5 }).value;
     const r = Tabs.parseAscii(ascii, step);
     if (!r.events.length) { UI.toast('In der Tab habe ich keine Töne gefunden'); return; }
     const t = { id: 'tab-' + Date.now().toString(36), custom: true, title: $('#eTitle').value.trim() || 'Meine Tab', artist: $('#eArtist').value.trim() || 'Eigene Tab', level: 2,
       bpm: Math.max(20, Math.min(320, +$('#eBpm').value || 90)), bpb: Math.min(6, Math.max(3, bpbNow())), step, ascii, color: '#7a5c8c' };
+    // Mit Capo klingt die Tab höher, das muss die Tonerkennung wissen
+    const capo = Math.max(0, Math.min(12, +$('#eCapo').value || 0)), tun = Music.TUNINGS.find(x => x.id === $('#eTuning').value);
+    if (capo) t.capo = capo;
+    const hint = [capo && `Capo im ${capo}. Bund`, tun && tun.id !== 'standard' && `Stimmung ${tun.name} (im Stimmgerät einstellen)`].filter(Boolean);
+    if (hint.length) t.desc = hint.join(', ') + '.';
     Store.s.myTabs = Store.s.myTabs || [];
     Store.s.myTabs.unshift(t);
     if (lyr && wantsLyrics()) Store.s.lyrics[t.id] = lyr;
@@ -1335,23 +1345,40 @@ Views.songEdit = function (el, params) {
     Store.s.settings.ocrLang = b.dataset.l; Store.save();
     el.querySelectorAll('#eLang button').forEach(x => x.classList.toggle('on', x === b));
   });
-  $('#eImg').onchange = async e => {
-    const files = [...e.target.files].sort((a, b) => (a.lastModified - b.lastModified) || a.name.localeCompare(b.name, undefined, { numeric: true }));
-    e.target.value = '';
-    if (!files.length) return;
-    const box = $('#ocrBox');
-    const label = el.querySelector('label[for="eImg"]');
-    label.classList.add('disabled');
-    box.innerHTML = `<div class="ocrprog"><div class="small" id="ocrMsg">Texterkennung wird geladen …</div><div class="meter" style="margin-top:8px"><i id="ocrBar" style="width:2%"></i></div></div>`;
+  /* ---- Dateien lesen: PDF, Screenshots, Word, Guitar Pro … (js/files.js) ---- */
+  let job = null;   // laufender Import, damit er sich abbrechen lässt
+  const pageForm = (n, r, btn) => `<div class="row" style="gap:8px;margin-top:8px;align-items:center"><span class="small">Seite</span><input class="inp" id="pgA" type="number" inputmode="numeric" min="1" max="${n}" value="${r.from}" style="margin:0;width:70px"><span class="small">bis</span><input class="inp" id="pgB" type="number" inputmode="numeric" min="1" max="${n}" value="${r.to}" style="margin:0;width:70px"><button class="btn small ${btn === 'Lesen' ? 'primary' : 'ghost'}" id="pgGo">${btn}</button></div>`;
+  const pageRange = (box, n) => {
+    const a = Math.max(1, Math.min(n, Math.round(+box.querySelector('#pgA').value) || 1)), b = Math.max(1, Math.min(n, Math.round(+box.querySelector('#pgB').value) || a));
+    return { from: Math.min(a, b), to: Math.max(a, b) };
+  };
+  async function importFiles(files, opt = {}) {
+    if (!files.length || job) return;
+    const box = $('#ocrBox'), labels = el.querySelectorAll('label[for="eImg"], label[for="eFile"]');
+    const me = job = { stop: false };
+    labels.forEach(l => l.classList.add('disabled'));
+    const progress = () => {
+      box.innerHTML = `<div class="ocrprog"><div class="row" style="gap:8px"><div class="small grow" id="ocrMsg">Datei wird geöffnet …</div><button class="btn small ghost" id="ocrStop">Abbrechen</button></div><div class="meter" style="margin-top:8px"><i id="ocrBar" style="width:2%"></i></div></div>`;
+      box.querySelector('#ocrStop').onclick = e => { me.stop = true; e.target.disabled = true; box.querySelector('#ocrMsg').textContent = 'Wird abgebrochen …'; };
+    };
+    progress();
     try {
-      const res = await OCR.readSong(files, {
-        lang: Store.s.settings.ocrLang || 'eng',
-        onProgress: (msg, p) => { const m = box.querySelector('#ocrMsg'), bar = box.querySelector('#ocrBar'); if (m) m.textContent = msg; if (bar) bar.style.width = Math.round(Math.max(0.02, p) * 100) + '%'; },
-      });
-      if (!res.text.trim()) { box.innerHTML = '<p class="small" style="color:var(--warn);margin:10px 0 0">Auf den Bildern habe ich keinen Text gefunden. Am besten klappt es mit scharfen Screenshots, auf denen nur das Lied zu sehen ist.</p>'; return; }
+      const res = await Files.read(files, Object.assign({
+        lang: Store.s.settings.ocrLang || 'eng', signal: me,
+        onProgress: (msg, p) => { if (me.stop) return; const m = box.querySelector('#ocrMsg'), bar = box.querySelector('#ocrBar'); if (m) m.textContent = msg; if (bar) bar.style.width = Math.round(Math.max(0.02, p) * 100) + '%'; },
+        // Liederbuch: erst fragen, welche Seiten gemeint sind
+        askRange: (n, file) => new Promise(done => {
+          box.innerHTML = `<div class="card" style="margin:12px 0 0"><b>Das PDF hat ${n} Seiten</b><p class="small" style="margin:6px 0 0">„${esc(file.name)}“ ist wohl ein ganzes Heft. Auf welchen Seiten steht das Lied?</p>${pageForm(n, { from: 1, to: Math.min(n, 2) }, 'Lesen')}<div class="spacer"></div><button class="btn small ghost" id="pgX">Abbrechen</button></div>`;
+          me.cancel = () => done(null);
+          box.querySelector('#pgX').onclick = () => done(null);
+          box.querySelector('#pgGo').onclick = () => { const r = pageRange(box, n); progress(); done(r); };
+        }),
+      }, opt));
+      if (me.stop) { box.innerHTML = ''; return; }
+      if (!res.text.trim()) { box.innerHTML = '<p class="small" style="color:var(--warn);margin:10px 0 0">Darin habe ich keinen Text gefunden. Bei Bildern klappt es am besten mit scharfen Screenshots, auf denen nur das Lied zu sehen ist.</p>'; return; }
       if ($('#eText').value.trim()) remember();
       $('#eText').value = res.text;
-      // Neues Bild: Angaben vom Bild haben Vorrang vor allem, was vorher eingetragen war
+      // Neue Datei: Angaben daraus haben Vorrang vor allem, was vorher eingetragen war
       if (res.title && (!$('#eTitle').value || !existing)) $('#eTitle').value = auto.eTitle = res.title;
       if (res.artist && (!$('#eArtist').value || !existing)) $('#eArtist').value = auto.eArtist = res.artist;
       touchedCapo = touchedBpm = touchedBpb = false;
@@ -1360,19 +1387,47 @@ Views.songEdit = function (el, params) {
       preview();
       fromImage = false;
       const nCh = Object.keys(Sheet.chordCounts(parsed)).length;
-      const got = [`${nCh} verschiedene Akkorde`];
+      const got = nCh || !res.tabs ? [`${nCh} verschiedene Akkorde`] : [];
       if (parsed.capo) got.push(`Capo ${parsed.capo}`);
       if (res.strum) got.push(`Strumming-Pattern${res.strum.n > 1 ? ` (${res.strum.n} Teile)` : ''}${res.strum.bpm ? ` und Tempo ${res.strum.bpm} BPM` : ''}`);
-      if (res.tabs) got.push(`${res.tabs} Tab${res.tabs > 1 ? 's' : ''}`);
+      if (res.tabs) got.push(`${res.tabs} Tab-Zeile${res.tabs > 1 ? 'n' : ''}`);
       const list = got.length > 1 ? got.slice(0, -1).join(', ') + ' und ' + got[got.length - 1] : got[0];
-      box.innerHTML = `<div class="ocrdone small" style="margin-top:12px"><b>Fertig!</b> ${files.length > 1 ? `${files.length} Bilder zusammengesetzt. ` : ''}Erkannt: ${list}.
-        Bitte kurz prüfen, ob die Akkorde über den richtigen Wörtern stehen. Zeilen, die nicht zum Lied gehören, kannst du im Textfeld einfach löschen.</div>`;
-      $('#eText').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const joined = res.pages > 1 ? `${res.pages} ${res.pdfPages ? 'Seiten' : 'Bilder'} zusammengesetzt. ` : files.length > 1 ? `${files.length} Dateien zusammengesetzt. ` : '';
+      const exact = res.tracks || (res.pages && !res.scanned && res.pdfPages);
+      box.innerHTML = `<div class="ocrdone small" style="margin-top:12px"><b>Fertig!</b> ${joined}Erkannt: ${list}.
+        ${res.tracks ? 'Töne und Rhythmus stammen genau aus der Datei.' : `${res.scanned ? `${res.scanned === res.pages ? 'Das PDF ist gescannt' : `${res.scanned} Seite${res.scanned > 1 ? 'n sind' : ' ist'} gescannt`}, deshalb kam die Texterkennung zum Einsatz. ` : ''}Bitte kurz prüfen, ob die Akkorde über den richtigen Wörtern stehen.${exact ? '' : ' Zeilen, die nicht zum Lied gehören, kannst du im Textfeld einfach löschen.'}`}
+        ${res.engraved ? '<br>Der Rhythmus der gedruckten Tab ist aus den Abständen geschätzt. Genau wird er mit einer Guitar-Pro-Datei.' : ''}
+        ${res.notes.map(n => `<br>${esc(n)}`).join('')}
+        ${res.tracks && res.tracks.length > 1 ? `<label class="muted" style="display:block;margin-top:10px">Welche Spur?</label><select class="inp" id="trk" style="margin-bottom:0">${res.tracks.map(t => `<option value="${t.i}" ${t.i === res.track ? 'selected' : ''}>${esc(t.name)} (${t.n} Töne)</option>`).join('')}</select>` : ''}
+        ${res.pdfPages > 1 && files.length === 1 ? `<div style="margin-top:10px" class="muted">Nur bestimmte Seiten übernehmen (das PDF hat ${res.pdfPages}):</div>${pageForm(res.pdfPages, res.range, 'Neu lesen')}` : ''}</div>`;
+      const again = o => { job = null; importFiles(files, Object.assign({}, opt, o)); };
+      const trk = box.querySelector('#trk'), pg = box.querySelector('#pgGo');
+      if (trk) trk.onchange = () => again({ track: +trk.value });
+      if (pg) pg.onclick = () => again({ range: pageRange(box, res.pdfPages) });
+      if (!opt.track && !opt.range) $('#eText').scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
+      if (err.cancelled || me.stop) { box.innerHTML = ''; return; }
       console.error(err);
-      box.innerHTML = `<p class="small" style="color:var(--bad);margin:10px 0 0">${esc(err.message || 'Die Texterkennung hat nicht geklappt.')}</p>`;
-    } finally { label.classList.remove('disabled'); }
+      box.innerHTML = `<p class="small" style="color:var(--bad);margin:10px 0 0">${esc(err.message || 'Das Einlesen hat nicht geklappt.')}</p>`;
+    } finally { if (job === me) job = null; labels.forEach(l => l.classList.remove('disabled')); }
+  }
+  $('#eImg').onchange = e => {
+    const files = [...e.target.files].sort((a, b) => (a.lastModified - b.lastModified) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    e.target.value = '';
+    importFiles(files);
   };
+  $('#eFile').onchange = e => {
+    // Dateien nach Namen (Seite 1, Seite 2, …), Fotos nach Aufnahmezeit
+    const files = [...e.target.files], img = files.every(f => /^image\//.test(f.type));
+    files.sort((a, b) => (img && a.lastModified - b.lastModified) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    e.target.value = '';
+    importFiles(files);
+  };
+  // Am Mac: Dateien auf die Karte ziehen
+  const drop = $('#eDrop');
+  drop.ondragover = e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); drop.classList.add('dropping'); } };
+  drop.ondragleave = e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove('dropping'); };
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('dropping'); importFiles([...e.dataTransfer.files].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))); };
 
   // Aus „Tab einfügen“ übernommener Text, in dem auch Akkorde stehen
   const handed = !existing && sessionStorage.getItem('newSong');
@@ -1426,5 +1481,5 @@ Views.songEdit = function (el, params) {
     };
   }
   // Texterkennung beim Verlassen freigeben (braucht sonst dauerhaft viel Speicher, auf dem iPhone spürbar)
-  return () => { if (lyrCard) lyrCard.stop(); if (edMain) edMain.stop(); if (edRef) edRef.stop(); if (window.OCR) OCR.release(); };
+  return () => { if (lyrCard) lyrCard.stop(); if (edMain) edMain.stop(); if (edRef) edRef.stop(); if (job) { job.stop = true; if (job.cancel) job.cancel(); } if (window.OCR) OCR.release(); };
 };
