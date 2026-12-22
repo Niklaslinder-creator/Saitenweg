@@ -150,31 +150,83 @@ function songCover(s, size) {
 }
 function songChordList(s) { return Object.keys(Sheet.chordCounts(s)); }
 
+/* Auswahl in der Bibliothek, bleibt beim Zurückgehen aus einem Lied erhalten */
+const songFilter = { genre: '', level: 0, q: '' };
+const LEVEL_SHORT = { 1: 'leicht', 2: 'mittel', 3: 'schwerer' };
+const GENRE_PREVIEW = 4;
+
 Views.songs = function (el) {
   const { esc, ICON } = UI;
   const row = s => {
     const st = Store.s.songs[s.id];
     const chords = songChordList(s);
+    const side = st && st.best ? `<span class="badge ${st.best >= 80 ? 'easy' : 'mid'}">${st.best} %</span>`
+      : s.level ? `<span class="badge ${LEVEL_CLS[s.level]}">${LEVEL_SHORT[s.level]}</span>`
+      : `<span style="color:var(--muted)">${ICON.play}</span>`;
     return `<a class="list-item" href="#/songs/${s.id}">
       ${songCover(s)}
       <div class="meta"><b>${esc(s.title)}</b><span>${esc(s.artist || 'Eigenes Lied')} · ${chords.slice(0, 7).map(Music.displayChord).join(' ')}${chords.length > 7 ? ' …' : ''}</span></div>
-      ${st && st.best ? `<span class="badge ${st.best >= 80 ? 'easy' : 'mid'}">${st.best} %</span>` : `<span style="color:var(--muted)">${ICON.play}</span>`}
+      ${side}
     </a>`;
   };
   const mine = Store.s.mySongs || [];
-  let html = `<h2 style="margin-top:6px">Meine Lieder</h2>`;
-  html += mine.map(row).join('');
-  html += `<a class="list-item" href="#/songs/new" style="border-style:dashed">
+  // Bekannte Lieder zuerst, sonst in der Reihenfolge der Lieddaten
+  const library = SONGS.filter(s => s.noText).concat(SONGS.filter(s => !s.noText));
+  const norm = t => String(t || '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const words = () => norm(songFilter.q).split(' ').filter(Boolean);
+  const hit = (s, ws) => { const t = norm(s.title + ' ' + s.artist); const joined = t.replace(/ /g, ''); return ws.every(w => t.includes(w) || joined.includes(w)); };
+
+  el.innerHTML = `<h2 style="margin-top:6px">Meine Lieder</h2>
+    ${mine.map(row).join('')}
+    <a class="list-item" href="#/songs/new" style="border-style:dashed">
       <div class="cover" style="background:var(--card2);color:var(--accent);font-size:28px">+</div>
-      <div class="meta"><b>Lied hinzufügen</b><span>Screenshots auswählen oder Chord-Sheet bzw. Tab einfügen</span></div></a>`;
-  html += `<h2>Fingerpicking</h2>
+      <div class="meta"><b>Lied hinzufügen</b><span>Screenshots auswählen oder Chord-Sheet bzw. Tab einfügen</span></div></a>
+    <h2>Fingerpicking</h2>
     <a class="list-item" href="#/picking"><div class="ic green">${ICON.note}</div>
-      <div class="meta"><b>Fingerpicking & Tabs</b><span>Zupfmuster und Stücke mit Tab-Ansicht und Griffbrett</span></div></a>`;
-  [3, 2, 1].forEach(lv => {
-    const list = SONGS.filter(s => s.level === lv);
-    if (list.length) html += `<h2>${LEVEL_NAME[lv]}</h2>` + list.map(row).join('');
-  });
-  el.innerHTML = html;
+      <div class="meta"><b>Fingerpicking & Tabs</b><span>Zupfmuster und Stücke mit Tab-Ansicht und Griffbrett</span></div></a>
+    <h2>Bibliothek</h2>
+    <input class="inp" id="libQ" type="search" placeholder="Titel oder Interpret suchen" aria-label="Lieder suchen" autocomplete="off" autocorrect="off" value="${esc(songFilter.q)}">
+    <div class="chips" id="libGenres" role="group" aria-label="Genre"></div>
+    <div class="chips liblevels" id="libLevels" role="group" aria-label="Schwierigkeit"></div>
+    <div id="libList"></div>`;
+  const $ = id => el.querySelector('#' + id);
+
+  function render() {
+    const ws = words();
+    const searched = library.filter(s => hit(s, ws));
+    const byLevel = searched.filter(s => !songFilter.level || s.level === songFilter.level);
+    const chip = (attr, val, on, label, n) => `<button class="chip small ${on ? 'on' : ''}" data-${attr}="${val}" aria-pressed="${on}">${esc(label)}${n === undefined ? '' : ` <small>${n}</small>`}</button>`;
+    $('libGenres').innerHTML = chip('g', '', !songFilter.genre, 'Alle', byLevel.length)
+      + GENRES.map(g => ({ g, n: byLevel.filter(s => s.genre === g.id).length })).filter(x => x.n || x.g.id === songFilter.genre)
+        .map(({ g, n }) => chip('g', g.id, songFilter.genre === g.id, g.name, n)).join('');
+    $('libLevels').innerHTML = '<span class="muted">Wie schwer?</span>' + [1, 2, 3].map(lv => chip('l', lv, songFilter.level === lv, LEVEL_SHORT[lv])).join('');
+
+    const list = byLevel.filter(s => !songFilter.genre || s.genre === songFilter.genre);
+    let html = '';
+    const own = ws.length && !songFilter.genre && !songFilter.level ? mine.filter(s => hit(s, ws)) : [];
+    if (own.length) html += `<h2>Meine Lieder</h2>` + own.map(row).join('');
+    GENRES.forEach(g => {
+      const part = list.filter(s => s.genre === g.id);
+      if (!part.length) return;
+      // Ohne Auswahl nur ein paar Lieder je Genre, sonst wird die Seite endlos
+      const all = songFilter.genre || ws.length || part.length <= GENRE_PREVIEW + 1;
+      html += `<h2>${esc(g.name)}</h2>` + (all ? part : part.slice(0, GENRE_PREVIEW)).map(row).join('');
+      if (!all) html += `<button class="btn ghost small libmore" data-g="${g.id}">Alle ${part.length} Lieder zeigen</button>`;
+    });
+    $('libList').innerHTML = html || `<p class="muted libnone">Kein Lied gefunden. Über „Lied hinzufügen“ kannst du es selbst ergänzen.</p>`;
+  }
+
+  $('libQ').oninput = e => { songFilter.q = e.target.value; render(); };
+  $('libQ').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+  $('libGenres').onclick = $('libLevels').onclick = $('libList').onclick = e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.l) { const lv = +b.dataset.l; songFilter.level = songFilter.level === lv ? 0 : lv; }
+    else songFilter.genre = songFilter.genre === b.dataset.g ? '' : b.dataset.g;
+    render();
+    if (b.classList.contains('libmore')) $('libQ').scrollIntoView({ block: 'start' });
+  };
+  render();
 };
 
 /* ---------- Liedansicht ---------- */

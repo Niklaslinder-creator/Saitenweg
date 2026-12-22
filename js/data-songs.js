@@ -1,10 +1,24 @@
-/* Lieder: alles gemeinfreie/traditionelle Stücke oder eigene Übungen.
+/* Lieder: alles gemeinfreie/traditionelle Stücke oder eigene Übungen (bekannte, geschützte Lieder ohne Text: data-songs-known.js).
    Jede Zeile: l = Text, c = Takte (Leerzeichen getrennt). "C|G" = Takt geteilt.
    yt = Referenzvideo. bpm = Schläge pro Minute der Aufnahme im Video (laut songbpm/tunebat/getsongbpm,
    mit der Liedlänge gegengerechnet); steht in desc „Richtwert“, gibt es dafür keinen Messwert. */
+/* Genres der Bibliothek, in dieser Reihenfolge angezeigt (Feld genre der Lieder) */
+window.GENRES = [
+  { id: 'country', name: 'Country' },
+  { id: 'folk', name: 'Folk & Liedermacher' },
+  { id: 'rock', name: 'Rock' },
+  { id: 'pop', name: 'Pop' },
+  { id: 'oldies', name: 'Oldies' },
+  { id: 'soul', name: 'Soul & Reggae' },
+  { id: 'deutsch', name: 'Deutsch' },
+  { id: 'shanty', name: 'Shantys & Keltisches' },
+  { id: 'gospel', name: 'Gospel & Spirituals' },
+  { id: 'xmas', name: 'Weihnachten' },
+  { id: 'uebung', name: 'Übungen' },
+];
 window.SONGS = [
   {
-    id: 'groove-em-g', title: 'Erster Groove', artist: 'Übung', level: 1, bpm: 70, bpb: 4, color: '#4f7a6a',
+    id: 'groove-em-g', title: 'Erster Groove', artist: 'Übung', genre: 'uebung', level: 1, bpm: 70, bpb: 4, color: '#4f7a6a',
     desc: 'Nur zwei Akkorde, langsam. Perfekt zum Einstieg.',
     rhythms: [{ label: 'Übungsmuster', p: 'D-D-D-D-', desc: 'Ein Abschlag pro Schlag. Erst die Wechsel sicher, dann mehr.' }, { label: 'Nächste Stufe', p: 'D-D-D-DU', desc: 'Ein Aufschlag am Taktende gibt Schwung in den Wechsel' }, { label: 'Pop-Muster', p: 'D-DU-UDU', desc: 'Wenn alles sitzt: das Muster für hunderte Songs' }],
     lines: [
@@ -15,7 +29,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'groove-am-c', title: 'Moll-Stimmung', artist: 'Übung', level: 1, bpm: 72, bpb: 4, color: '#5d6f8f',
+    id: 'groove-am-c', title: 'Moll-Stimmung', artist: 'Übung', genre: 'uebung', level: 1, bpm: 72, bpb: 4, color: '#5d6f8f',
     desc: 'Am, C, G und Em im Wechsel. Die häufigsten Anfängerakkorde.',
     rhythms: [{ label: 'Übungsmuster', p: 'D-DU-UDU', desc: 'Ab, ab-auf, auf-ab-auf. Die Hand pendelt immer weiter, auch bei den Pausen.' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Nur Abschläge auf jeden Schlag' }, { label: 'Mit Dämpfer', p: 'D-xU-UxU', desc: 'Auf 2 und 4 mit der Handkante abdämpfen' }],
     lines: [
@@ -26,7 +40,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'kumbaya', title: 'Kumbaya', artist: 'Traditional', level: 1, bpm: 76, bpb: 4, color: '#c08a3e', yt: 'https://youtu.be/gKefHKk5p6w',
+    id: 'kumbaya', title: 'Kumbaya', artist: 'Traditional', genre: 'gospel', level: 1, bpm: 76, bpb: 4, color: '#c08a3e', yt: 'https://youtu.be/gKefHKk5p6w',
     desc: 'Drei Akkorde: C, F (als Fmaj7) und G. Video: Joan Baez. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-DUb-DU', desc: 'Lagerfeuer-Stil: Daumen auf den Basston, dann ab-auf. Danach der zweite Basston.', src: 'Traditionelle Begleitung' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Vier ruhige Abschläge' }, { label: 'Pop-Muster', p: 'D-DU-UDU', desc: 'Voller und moderner' }],
     lines: [
@@ -37,7 +51,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'saints', title: 'When the Saints Go Marching In', artist: 'Traditional', level: 1, bpm: 101, bpb: 4, color: '#b5653a', yt: 'https://youtu.be/USpYJB6rdRs',
+    id: 'saints', title: 'When the Saints Go Marching In', artist: 'Traditional', genre: 'gospel', level: 1, bpm: 101, bpb: 4, color: '#b5653a', yt: 'https://youtu.be/USpYJB6rdRs',
     desc: 'Klassiker mit G, D, G7 und C. Tempo wie im Video (Louis Armstrong).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-b-D-', desc: 'Wie eine Marching Band: Bass auf 1 und 3, Schlag auf 2 und 4 (Boom-Chick)', src: 'New-Orleans-Marsch' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Vier Abschläge' }, { label: 'Country', p: 'D-DUD-DU', desc: 'Federnd und flott' }],
     lines: [
@@ -48,7 +62,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'amazing-grace', title: 'Amazing Grace', artist: 'John Newton (1779)', level: 2, bpm: 88, bpb: 3, color: '#7a5c8c', yt: 'https://youtu.be/G3G-suuZgK4',
+    id: 'amazing-grace', title: 'Amazing Grace', artist: 'John Newton (1779)', genre: 'gospel', level: 2, bpm: 88, bpb: 3, color: '#7a5c8c', yt: 'https://youtu.be/G3G-suuZgK4',
     desc: 'Im 3/4-Takt. G, G7, C und D. Tempo wie im Video (Judy Collins).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Walzer-Begleitung: Basston auf 1, Schläge auf 2 und 3', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge, der erste etwas betont' }, { label: 'Mit Aufschlägen', p: 'B-DUDU', desc: 'Basston, dann ab-auf-ab-auf' }],
     lines: [
@@ -59,7 +73,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'stille-nacht', title: 'Stille Nacht', artist: 'Franz Xaver Gruber (1818)', level: 2, bpm: 76, bpb: 3, color: '#3f6f7a', yt: 'https://youtu.be/yIyRps3Zo_o',
+    id: 'stille-nacht', title: 'Stille Nacht', artist: 'Franz Xaver Gruber (1818)', genre: 'xmas', level: 2, bpm: 76, bpb: 3, color: '#3f6f7a', yt: 'https://youtu.be/yIyRps3Zo_o',
     desc: 'Passend zur Jahreszeit. C, G, G7 und F (als Fmaj7). Video: Dresdner Kreuzchor. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Ruhig wiegend: Basston, zwei leise Schläge. Bei der Uraufführung 1818 spielte Joseph Mohr dazu Gitarre.', src: 'Uraufführung mit Gitarre, Oberndorf 1818' }, { label: 'Leichter', p: 'D-----', desc: 'Ein Schlag pro Takt, lang ausklingen lassen' }, { label: 'Mit Aufschlägen', p: 'B-DUDU', desc: 'Etwas bewegter' }],
     lines: [
@@ -72,7 +86,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'oh-susanna', title: 'Oh! Susanna', artist: 'Stephen Foster (1848)', level: 2, bpm: 114, bpb: 4, color: '#a34a3a', yt: 'https://youtu.be/yA_xr4mu7h0',
+    id: 'oh-susanna', title: 'Oh! Susanna', artist: 'Stephen Foster (1848)', genre: 'country', level: 2, bpm: 114, bpb: 4, color: '#a34a3a', yt: 'https://youtu.be/yA_xr4mu7h0',
     desc: 'Flotter Country-Klassiker mit C, G und F. Tempo wie im Video (2nd South Carolina String Band).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-b-D-', desc: 'Boom-Chick wie im Banjo-Original: Bass, Schlag, Wechselbass, Schlag', src: 'Country/Minstrel-Stil, 1848' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Vier Abschläge' }, { label: 'Country', p: 'D-DUD-DU', desc: 'Federnder Groove' }],
     lines: [
@@ -83,7 +97,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'scarborough', title: 'Scarborough Fair', artist: 'Traditional', level: 2, bpm: 129, bpb: 3, color: '#6f8a4a', yt: 'https://youtu.be/-Jj4s9I-53g',
+    id: 'scarborough', title: 'Scarborough Fair', artist: 'Traditional', genre: 'folk', level: 2, bpm: 129, bpb: 3, color: '#6f8a4a', yt: 'https://youtu.be/-Jj4s9I-53g',
     desc: 'Mystische Moll-Ballade mit Am, G, C und D. Tempo wie im Video (Simon & Garfunkel).',
     rhythms: [{ label: 'Klassisch', p: 'B-DUDU', desc: 'Basston, dann ab-auf-ab-auf. In der bekannten Version von Simon & Garfunkel (1966) wird gezupft.', src: 'Folk-Ballade im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Walzer mit Aufschlägen', p: 'D-DUDU', desc: 'Ohne Basston, voller' }],
     lines: [
@@ -94,7 +108,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'rising-sun', pick: 'rising-sun-arp', title: 'House of the Rising Sun', artist: 'Traditional', level: 3, bpm: 117, bpb: 3, color: '#8c3a32', yt: 'https://youtu.be/yxrz00XSOAo',
+    id: 'rising-sun', pick: 'rising-sun-arp', title: 'House of the Rising Sun', artist: 'Traditional', genre: 'folk', level: 3, bpm: 117, bpb: 3, color: '#8c3a32', yt: 'https://youtu.be/yxrz00XSOAo',
     desc: 'Mit Barré-freier Variante: Am, C, D, F (Fmaj7) und E. Tempo wie im Video (The Animals (live, 1964)).',
     rhythms: [{ label: 'Original-Gefühl', p: 'B-DUDU', desc: 'Im Original von The Animals (1964) wird gezupft: Bass, dann die Saiten hoch und runter. Geschlagen kommt dieses Muster am nächsten.', src: 'The Animals, 1964 (gezupft)' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge pro Takt' }, { label: 'Kräftig', p: 'D-DUDU', desc: 'Für die lauten Stellen' }],
     lines: [
@@ -105,7 +119,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'water-wide', title: 'The Water Is Wide', artist: 'Traditional', level: 2, bpm: 72, bpb: 4, color: '#4a6f8a', yt: 'https://youtu.be/VCR0MllrO-4',
+    id: 'water-wide', title: 'The Water Is Wide', artist: 'Traditional', genre: 'folk', level: 2, bpm: 72, bpb: 4, color: '#4a6f8a', yt: 'https://youtu.be/VCR0MllrO-4',
     desc: 'Ruhige Folk-Ballade. Neu: Em und Dm im Wechsel mit C, F und G7. Tempo wie im Video (Karla Bonoff).',
     rhythms: [{ label: 'Klassisch', p: 'D---D-DU', desc: 'Ballade: ersten Schlag ausklingen lassen, dann ab, ab-auf', src: 'Traditionelle Folk-Begleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Zwei Schläge pro Takt' }, { label: 'Mit Basston', p: 'B-DUb-DU', desc: 'Bewegter, wie gezupft' }],
     lines: [
@@ -120,7 +134,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'shenandoah', title: 'Shenandoah', artist: 'Traditional', level: 2, bpm: 71, bpb: 4, color: '#5d6f8f', yt: 'https://youtu.be/fKI5_IRVeDM',
+    id: 'shenandoah', title: 'Shenandoah', artist: 'Traditional', genre: 'folk', level: 2, bpm: 71, bpb: 4, color: '#5d6f8f', yt: 'https://youtu.be/fKI5_IRVeDM',
     desc: 'Amerikanischer Folk-Klassiker in D-Dur mit Hm und A. Tempo wie im Video (Bruce Springsteen).',
     rhythms: [{ label: 'Klassisch', p: 'D-DU-UD-', desc: 'Weich mit Synkope, der Fluss soll ruhig weiterlaufen', src: 'Traditionelle Folk-Begleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Zwei Schläge pro Takt' }, { label: 'Mit Basston', p: 'B-D-b-D-', desc: 'Bass und Schlag im Wechsel' }],
     lines: [
@@ -137,7 +151,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'greensleeves-strum', title: 'Greensleeves (Begleitung)', artist: 'Traditional', level: 2, bpm: 105, bpb: 3, color: '#3f6f4f', yt: 'https://youtu.be/zluahwwtYdk',
+    id: 'greensleeves-strum', title: 'Greensleeves (Begleitung)', artist: 'Traditional', genre: 'folk', level: 2, bpm: 105, bpb: 3, color: '#3f6f4f', yt: 'https://youtu.be/zluahwwtYdk',
     desc: 'Die Melodie kennst du aus dem Fingerpicking. Hier die Begleitung mit Am, C, G, Em, F und E. Video: Marianne Faithfull. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', parts: { Refrain: 'B-DUDU' }, desc: 'Strophe ruhig mit Basston, im Refrain etwas voller', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Walzer mit Aufschlägen', p: 'D-DUDU', desc: 'Durchgehend voll' }],
     lines: [
@@ -152,7 +166,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'danny-boy', title: 'Danny Boy', artist: 'Traditional (Text: F. Weatherly, 1913)', level: 3, bpm: 101, bpb: 4, color: '#7a5a8c', yt: 'https://youtu.be/DquA6KyHTos',
+    id: 'danny-boy', title: 'Danny Boy', artist: 'Traditional (Text: F. Weatherly, 1913)', genre: 'shanty', level: 3, bpm: 101, bpb: 4, color: '#7a5a8c', yt: 'https://youtu.be/DquA6KyHTos',
     desc: 'Viele Akkorde: C, C7, F, Fm, Am, D7 und G7. Fm ist ein Barré-Griff: Wenn er noch hakt, spiel an der Stelle einfach F weiter. Tempo wie im Video (Celtic Woman).',
     rhythms: [{ label: 'Klassisch', p: 'D---D-DU', parts: { Refrain: 'D-DU-UDU' }, desc: 'Strophe ruhig als Ballade, der Refrain darf aufblühen', src: 'Irische Ballade' }, { label: 'Leichter', p: 'D-------', desc: 'Ein Schlag pro Takt, lang ausklingen lassen' }, { label: 'Mit Basston', p: 'B-DU-UDU', desc: 'Basston statt erstem Schlag' }],
     lines: [
@@ -169,7 +183,7 @@ window.SONGS = [
 
   /* ---- Deutsche Volkslieder ---- */
   {
-    id: 'gedanken-frei', title: 'Die Gedanken sind frei', artist: 'Volkslied (um 1800)', level: 1, bpm: 126, bpb: 3, color: '#4a6f8a', yt: 'https://youtu.be/_3Uy9TeJhI0',
+    id: 'gedanken-frei', title: 'Die Gedanken sind frei', artist: 'Volkslied (um 1800)', genre: 'deutsch', level: 1, bpm: 126, bpb: 3, color: '#4a6f8a', yt: 'https://youtu.be/_3Uy9TeJhI0',
     desc: 'Nur C, G und F (als Fmaj7), dazu ein klarer Dreiertakt. Gut zum Mitsingen. Video: Hannes Wader. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Walzer-Begleitung: Basston auf 1, leichte Schläge auf 2 und 3', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge, der erste etwas betont' }, { label: 'Kräftig', p: 'D-DUDU', desc: 'Für die trotzige letzte Strophe' }],
     lines: [
@@ -188,7 +202,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'nun-ade', title: 'Nun ade, du mein lieb Heimatland', artist: 'August Disselhoff / Volksweise (1851)', level: 1, bpm: 111, bpb: 4, color: '#6f8a4a', yt: 'https://youtu.be/AqsGQTgeK7g',
+    id: 'nun-ade', title: 'Nun ade, du mein lieb Heimatland', artist: 'August Disselhoff / Volksweise (1851)', genre: 'deutsch', level: 1, bpm: 111, bpb: 4, color: '#6f8a4a', yt: 'https://youtu.be/AqsGQTgeK7g',
     desc: 'Nur zwei Akkorde: D und A. Ideal, um den Wechsel im Marschtempo sicher zu machen. Tempo wie im Video (Günter Wewel).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-b-D-', desc: 'Wanderlied: Bass auf 1 und 3, Schlag auf 2 und 4', src: 'Traditionelle Marschbegleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Zwei Schläge pro Takt' }, { label: 'Mit Aufschlägen', p: 'D-D-D-DU', desc: 'Der Aufschlag am Ende führt in den nächsten Takt' }],
     lines: [
@@ -200,7 +214,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'horch-was-kommt', title: 'Horch, was kommt von draußen rein', artist: 'Volkslied (19. Jh.)', level: 1, bpm: 108, bpb: 4, color: '#b5653a', yt: 'https://youtu.be/Vnq5rmSeVa0',
+    id: 'horch-was-kommt', title: 'Horch, was kommt von draußen rein', artist: 'Volkslied (19. Jh.)', genre: 'deutsch', level: 1, bpm: 108, bpb: 4, color: '#b5653a', yt: 'https://youtu.be/Vnq5rmSeVa0',
     desc: 'Fröhlich und flott mit D, A und G. Tempo wie im Video (zum Mitsingen).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-b-D-', desc: 'Bass und Schlag im Wechsel, schön federnd', src: 'Traditionelle Begleitung' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Vier Abschläge' }, { label: 'Schwungvoll', p: 'D-DUD-DU', desc: 'Mit Aufschlägen für mehr Zug' }],
     lines: [
@@ -215,7 +229,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'voeglein', title: 'Wenn ich ein Vöglein wär', artist: 'Volkslied (18. Jh.)', level: 1, bpm: 92, bpb: 3, color: '#3f6f7a', yt: 'https://youtu.be/DVlDR-ep3fE',
+    id: 'voeglein', title: 'Wenn ich ein Vöglein wär', artist: 'Volkslied (18. Jh.)', genre: 'deutsch', level: 1, bpm: 92, bpb: 3, color: '#3f6f7a', yt: 'https://youtu.be/DVlDR-ep3fE',
     desc: 'Zartes Liebeslied mit G, D und einem kurzen Am. Video: Detlef Cordes. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Leise und wiegend: Basston, zwei zarte Schläge', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-----', desc: 'Ein Schlag pro Takt, lang ausklingen lassen' }, { label: 'Mit Aufschlägen', p: 'D-D-DU', desc: 'Kleiner Schwung am Taktende' }],
     lines: [
@@ -230,7 +244,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'muss-i-denn', title: 'Muss i denn', artist: 'Volkslied (Friedrich Silcher, 1827)', level: 2, bpm: 100, bpb: 4, color: '#8c3a32', yt: 'https://youtu.be/UKeJRe3Ksv4',
+    id: 'muss-i-denn', title: 'Muss i denn', artist: 'Volkslied (Friedrich Silcher, 1827)', genre: 'deutsch', level: 2, bpm: 100, bpb: 4, color: '#8c3a32', yt: 'https://youtu.be/UKeJRe3Ksv4',
     desc: 'Schwäbisches Abschiedslied mit G, C und D7. An zwei Stellen wechselt der Akkord mitten im Takt. Video: Hannes Wader. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-b-D-', desc: 'Bass und Schlag im Wechsel. Passt genau zu den Wechseln auf Schlag 3.', src: 'Traditionelle Begleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Zwei Schläge pro Takt, auf 1 und 3' }, { label: 'Beschwingt', p: 'D-DUD-DU', desc: 'Mit Aufschlägen' }],
     lines: [
@@ -245,7 +259,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'mond-aufgegangen', title: 'Der Mond ist aufgegangen', artist: 'Matthias Claudius / J. A. P. Schulz (1790)', level: 2, bpm: 84, bpb: 4, color: '#5d6f8f', yt: 'https://youtu.be/7wq-NNQaEk8',
+    id: 'mond-aufgegangen', title: 'Der Mond ist aufgegangen', artist: 'Matthias Claudius / J. A. P. Schulz (1790)', genre: 'deutsch', level: 2, bpm: 84, bpb: 4, color: '#5d6f8f', yt: 'https://youtu.be/7wq-NNQaEk8',
     desc: 'Ruhiges Abendlied mit D, A und G. Langsam, aber mit vielen Wechseln auf Schlag 3. Video: Hannes Wader. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'D---D---', desc: 'Zwei weiche Schläge pro Takt, genau auf den Akkordwechseln', src: 'Schlichte Liedbegleitung' }, { label: 'Mit Basston', p: 'B-D-b-D-', desc: 'Basston mit dem Daumen, dann leise schlagen' }, { label: 'Fließend', p: 'D-DUD-DU', desc: 'Etwas voller, trotzdem leise bleiben' }],
     lines: [
@@ -264,7 +278,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'kein-schoener-land', title: 'Kein schöner Land', artist: 'Anton Wilhelm von Zuccalmaglio (1840)', level: 2, bpm: 75, bpb: 3, color: '#3f6f4f', yt: 'https://youtu.be/ol5aoMIbTUI',
+    id: 'kein-schoener-land', title: 'Kein schöner Land', artist: 'Anton Wilhelm von Zuccalmaglio (1840)', genre: 'deutsch', level: 2, bpm: 75, bpb: 3, color: '#3f6f4f', yt: 'https://youtu.be/ol5aoMIbTUI',
     desc: 'Lagerfeuer-Klassiker mit G, D und D7. Am Zeilenende kommt D nur für einen Schlag. Video: zum Mitsingen mit Text. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Basston auf 1, Schläge auf 2 und 3', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Mit Aufschlägen', p: 'B-DUDU', desc: 'Fließender, wenn die Wechsel sitzen' }],
     lines: [
@@ -283,7 +297,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'am-brunnen', title: 'Am Brunnen vor dem Tore', artist: 'Wilhelm Müller / Franz Schubert, Friedrich Silcher', level: 2, bpm: 84, bpb: 3, color: '#4f7a6a', yt: 'https://youtu.be/vVmdFl7Wa1A',
+    id: 'am-brunnen', title: 'Am Brunnen vor dem Tore', artist: 'Wilhelm Müller / Franz Schubert, Friedrich Silcher', genre: 'deutsch', level: 2, bpm: 84, bpb: 3, color: '#4f7a6a', yt: 'https://youtu.be/vVmdFl7Wa1A',
     desc: 'Der Lindenbaum in der Volkslied-Fassung mit G, D und C. Video: zum Mitsingen. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Ruhig, der Basston trägt', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Fließend', p: 'D-DUDU', desc: 'Wie das Rauschen der Zweige' }],
     lines: [
@@ -300,7 +314,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'das-wandern', title: 'Das Wandern ist des Müllers Lust', artist: 'Wilhelm Müller / Carl Friedrich Zöllner (1844)', level: 2, bpm: 112, bpb: 2, color: '#a34a3a', yt: 'https://youtu.be/8WCHY3Hf0jg',
+    id: 'das-wandern', title: 'Das Wandern ist des Müllers Lust', artist: 'Wilhelm Müller / Carl Friedrich Zöllner (1844)', genre: 'deutsch', level: 2, bpm: 112, bpb: 2, color: '#a34a3a', yt: 'https://youtu.be/8WCHY3Hf0jg',
     desc: 'Kräftiges Wanderlied in A-Dur mit A, E und D. Video: Lorelina (Waldzither). Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-', desc: 'Marsch im 2/4-Takt: Basston, Schlag, Basston, Schlag', src: 'Traditionelle Marschbegleitung' }, { label: 'Leichter', p: 'D---', desc: 'Ein Schlag pro Takt' }, { label: 'Schwungvoll', p: 'D-DU', desc: 'Mit Aufschlag am Taktende' }],
     lines: [
@@ -317,7 +331,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'guten-abend', title: 'Guten Abend, gut\' Nacht', artist: 'Johannes Brahms (1868)', level: 2, bpm: 76, bpb: 3, color: '#7a5c8c', yt: 'https://youtu.be/ByIEwJLR-D0',
+    id: 'guten-abend', title: 'Guten Abend, gut\' Nacht', artist: 'Johannes Brahms (1868)', genre: 'deutsch', level: 2, bpm: 76, bpb: 3, color: '#7a5c8c', yt: 'https://youtu.be/ByIEwJLR-D0',
     desc: 'Brahms\' Wiegenlied mit C, G7 und F (als Fmaj7). So leise wie möglich spielen. Video: Nana Mouskouri. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Wiegend: Basston, zwei ganz leise Schläge', src: 'Wiegenlied im 3/4-Takt' }, { label: 'Leichter', p: 'D-----', desc: 'Ein Schlag pro Takt' }, { label: 'Mit Aufschlägen', p: 'B-DUDU', desc: 'Etwas bewegter' }],
     lines: [
@@ -332,7 +346,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'tannenbaum', title: 'O Tannenbaum', artist: 'Ernst Anschütz (1824) / Volksweise', level: 2, bpm: 84, bpb: 3, color: '#2f6b4a', yt: 'https://youtu.be/27JleM39TPY',
+    id: 'tannenbaum', title: 'O Tannenbaum', artist: 'Ernst Anschütz (1824) / Volksweise', genre: 'xmas', level: 2, bpm: 84, bpb: 3, color: '#2f6b4a', yt: 'https://youtu.be/27JleM39TPY',
     desc: 'Weihnachtslied mit G, D7 und Am. Video: Sing mit mir, zum Mitsingen. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Basston auf 1, Schläge auf 2 und 3', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Mit Aufschlägen', p: 'B-DUDU', desc: 'Festlicher und voller' }],
     lines: [
@@ -347,7 +361,7 @@ window.SONGS = [
 
   /* ---- Englischsprachige Folk-Klassiker ---- */
   {
-    id: 'drunken-sailor', title: 'Drunken Sailor', artist: 'Shanty (19. Jh.)', level: 1, bpm: 122, bpb: 4, color: '#3f6f7a', yt: 'https://youtu.be/V12FuCX9xJM',
+    id: 'drunken-sailor', title: 'Drunken Sailor', artist: 'Shanty (19. Jh.)', genre: 'shanty', level: 1, bpm: 122, bpb: 4, color: '#3f6f7a', yt: 'https://youtu.be/V12FuCX9xJM',
     desc: 'Seemannslied mit nur zwei Akkorden: Am und G. Fang langsam an und werde schneller. Tempo wie im Video (The Irish Rovers).',
     rhythms: [{ label: 'Klassisch', p: 'D-DUD-DU', desc: 'Stampfend und gleichmäßig, wie beim Seilziehen', src: 'Shanty-Begleitung' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Vier Abschläge' }, { label: 'Treibend', p: 'D-DUDUDU', desc: 'Volles Tempo für den Refrain' }],
     lines: [
@@ -370,7 +384,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'down-in-the-valley', title: 'Down in the Valley', artist: 'Traditional', level: 1, bpm: 129, bpb: 3, color: '#6f8a4a', yt: 'https://youtu.be/ESYZ1NjWPTQ',
+    id: 'down-in-the-valley', title: 'Down in the Valley', artist: 'Traditional', genre: 'country', level: 1, bpm: 129, bpb: 3, color: '#6f8a4a', yt: 'https://youtu.be/ESYZ1NjWPTQ',
     desc: 'Zwei Akkorde, viel Zeit: G und D7 im ruhigen Dreiertakt. Tempo wie im Video (Pete Seeger).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Country-Walzer: Basston, Schlag, Schlag', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Mit Aufschlägen', p: 'B-DUDU', desc: 'Basston, dann ab-auf-ab-auf' }],
     lines: [
@@ -385,7 +399,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'clementine', title: 'Oh My Darling, Clementine', artist: 'Percy Montrose (1884)', level: 1, bpm: 114, bpb: 3, color: '#c08a3e', yt: 'https://youtu.be/dI66m-NlTAc',
+    id: 'clementine', title: 'Oh My Darling, Clementine', artist: 'Percy Montrose (1884)', genre: 'country', level: 1, bpm: 114, bpb: 3, color: '#c08a3e', yt: 'https://youtu.be/dI66m-NlTAc',
     desc: 'Goldgräber-Lied mit nur zwei Akkorden: D und A7. Video: Jesse Ferguson. Das Tempo ist ein Richtwert.',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Country-Walzer: Basston, Schlag, Schlag', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Mit Aufschlägen', p: 'D-DUDU', desc: 'Voller, gut für den Refrain' }],
     lines: [
@@ -400,7 +414,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'riverside', title: 'Down by the Riverside', artist: 'Spiritual (19. Jh.)', level: 1, bpm: 90, bpb: 4, color: '#4a6f8a', yt: 'https://youtu.be/K6haPiwWLAA',
+    id: 'riverside', title: 'Down by the Riverside', artist: 'Spiritual (19. Jh.)', genre: 'gospel', level: 1, bpm: 90, bpb: 4, color: '#4a6f8a', yt: 'https://youtu.be/K6haPiwWLAA',
     desc: 'Mitreißendes Spiritual mit G, D und C. Der Refrain startet auf C. Tempo wie im Video (Louis Armstrong).',
     rhythms: [{ label: 'Klassisch', p: 'D-DUD-DU', parts: { Refrain: 'D-DU-UDU' }, desc: 'Strophe geradeaus, der Refrain bekommt die Synkope', src: 'Gospel-Begleitung' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Vier Abschläge, 2 und 4 betonen wie beim Klatschen' }, { label: 'Mit Basston', p: 'B-DUb-DU', desc: 'Basston, dann ab-auf' }],
     lines: [
@@ -415,7 +429,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'red-river-valley', title: 'Red River Valley', artist: 'Traditional (19. Jh.)', level: 2, bpm: 122, bpb: 4, color: '#b5653a', yt: 'https://youtu.be/hrCK_EVjcZ0',
+    id: 'red-river-valley', title: 'Red River Valley', artist: 'Traditional (19. Jh.)', genre: 'country', level: 2, bpm: 122, bpb: 4, color: '#b5653a', yt: 'https://youtu.be/hrCK_EVjcZ0',
     desc: 'Cowboy-Ballade mit G, D7, G7 und C. G7 führt dich ins C. Tempo wie im Video (Michael Martin Murphey).',
     rhythms: [{ label: 'Klassisch', p: 'B-DUb-DU', desc: 'Boom-Chicka: Basston, ab-auf, Wechselbass, ab-auf', src: 'Traditionelle Cowboy-Begleitung' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Vier Abschläge' }, { label: 'Bass-Schlag', p: 'B-D-b-D-', desc: 'Ohne Aufschläge, ideal zum Üben des Wechselbasses' }],
     lines: [
@@ -430,7 +444,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'my-bonnie', title: 'My Bonnie Lies Over the Ocean', artist: 'Traditional (Schottland)', level: 2, bpm: 161, bpb: 3, color: '#5d6f8f', yt: 'https://youtu.be/MhEByYPxG38',
+    id: 'my-bonnie', title: 'My Bonnie Lies Over the Ocean', artist: 'Traditional (Schottland)', genre: 'shanty', level: 2, bpm: 161, bpb: 3, color: '#5d6f8f', yt: 'https://youtu.be/MhEByYPxG38',
     desc: 'Schwungvoller Walzer mit G, C, A7 und D7. Tempo wie im Video (Mitch Miller).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', parts: { Refrain: 'B-DUDU' }, desc: 'Strophe als Walzer mit Basston, im Refrain voller', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Walzer mit Aufschlägen', p: 'D-DUDU', desc: 'Durchgehend voll' }],
     lines: [
@@ -445,7 +459,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'swing-low', title: 'Swing Low, Sweet Chariot', artist: 'Wallis Willis (um 1865)', level: 2, bpm: 100, bpb: 4, color: '#7a5a8c', yt: 'https://youtu.be/XF7oomJDDig',
+    id: 'swing-low', title: 'Swing Low, Sweet Chariot', artist: 'Wallis Willis (um 1865)', genre: 'gospel', level: 2, bpm: 100, bpb: 4, color: '#7a5a8c', yt: 'https://youtu.be/XF7oomJDDig',
     desc: 'Ruhiges Spiritual in D-Dur mit D, G und A. G kommt immer nur für einen halben Takt. Tempo wie im Video (Josh Turner).',
     rhythms: [{ label: 'Klassisch', p: 'D---D-DU', desc: 'Viel Raum: ersten Schlag klingen lassen, auf 3 kommt der Wechsel', src: 'Spiritual-Begleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Zwei Schläge pro Takt' }, { label: 'Voller', p: 'D-DUD-DU', desc: 'Wenn die halben Takte sitzen' }],
     lines: [
@@ -460,7 +474,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'home-on-the-range', title: 'Home on the Range', artist: 'Brewster Higley / Daniel Kelley (1873)', level: 2, bpm: 100, bpb: 3, color: '#8a6a3a', yt: 'https://youtu.be/CtysUMM-Ce8',
+    id: 'home-on-the-range', title: 'Home on the Range', artist: 'Brewster Higley / Daniel Kelley (1873)', genre: 'country', level: 2, bpm: 100, bpb: 3, color: '#8a6a3a', yt: 'https://youtu.be/CtysUMM-Ce8',
     desc: 'Western-Walzer mit sechs Akkorden: G, G7, C, A7, D7 und im Refrain Em. Tempo wie im Video (Gene Autry).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-D-', desc: 'Country-Walzer, entspannt wie im Sattel', src: 'Traditionelle Begleitung im 3/4-Takt' }, { label: 'Leichter', p: 'D-D-D-', desc: 'Drei Abschläge' }, { label: 'Mit Aufschlägen', p: 'B-DUDU', desc: 'Voller für den Refrain' }],
     lines: [
@@ -475,7 +489,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'auld-lang-syne', title: 'Auld Lang Syne', artist: 'Robert Burns (1788)', level: 2, bpm: 78, bpb: 4, color: '#3f6f4f', yt: 'https://youtu.be/W_6Vs8pADrQ',
+    id: 'auld-lang-syne', title: 'Auld Lang Syne', artist: 'Robert Burns (1788)', genre: 'shanty', level: 2, bpm: 78, bpb: 4, color: '#3f6f4f', yt: 'https://youtu.be/W_6Vs8pADrQ',
     desc: 'Das Lied für die Silvesternacht, mit D, A und G. Tempo wie im Video (Choral Scholars, University College Dublin).',
     rhythms: [{ label: 'Klassisch', p: 'D---D-DU', parts: { Refrain: 'D-DUD-DU' }, desc: 'Strophe getragen, im Refrain stimmen alle ein', src: 'Traditionelle Begleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Zwei Schläge pro Takt' }, { label: 'Mit Basston', p: 'B-D-b-D-', desc: 'Bass und Schlag im Wechsel' }],
     lines: [
@@ -490,7 +504,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'jingle-bells', title: 'Jingle Bells', artist: 'James Lord Pierpont (1857)', level: 2, bpm: 95, bpb: 4, color: '#a34a3a', yt: 'https://youtu.be/zDu1oxG5uCs',
+    id: 'jingle-bells', title: 'Jingle Bells', artist: 'James Lord Pierpont (1857)', genre: 'xmas', level: 2, bpm: 95, bpb: 4, color: '#a34a3a', yt: 'https://youtu.be/zDu1oxG5uCs',
     desc: 'Flotte Schlittenfahrt mit G, C, D und A7. Starte ruhig mit 60 % Tempo. Tempo wie im Video (Jim Reeves).',
     rhythms: [{ label: 'Klassisch', p: 'B-D-b-D-', desc: 'Trab wie die Pferde: Bass, Schlag, Wechselbass, Schlag', src: 'Traditionelle Begleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Zwei Schläge pro Takt' }, { label: 'Country', p: 'D-DUD-DU', desc: 'Federnder Groove' }],
     lines: [
@@ -505,7 +519,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'wayfaring-stranger', title: 'Wayfaring Stranger', artist: 'Traditional (19. Jh.)', level: 2, bpm: 60, bpb: 4, color: '#5a4a6f', yt: 'https://youtu.be/8eumMNIr0_o',
+    id: 'wayfaring-stranger', title: 'Wayfaring Stranger', artist: 'Traditional (19. Jh.)', genre: 'folk', level: 2, bpm: 60, bpb: 4, color: '#5a4a6f', yt: 'https://youtu.be/8eumMNIr0_o',
     desc: 'Dunkle Folk-Ballade mit Am und Dm, im Refrain öffnen sich F (als Fmaj7) und C. Tempo wie im Video (Emmylou Harris).',
     rhythms: [{ label: 'Klassisch', p: 'D---D-DU', parts: { Refrain: 'D-DU-UDU' }, desc: 'Strophe sparsam, der Refrain fließt', src: 'Traditionelle Folk-Begleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Zwei Schläge pro Takt' }, { label: 'Mit Basston', p: 'B-DUb-DU', desc: 'Basston, dann ab-auf' }],
     lines: [
@@ -520,7 +534,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'banks-of-the-ohio', title: 'Banks of the Ohio', artist: 'Traditional (19. Jh.)', level: 2, bpm: 129, bpb: 4, color: '#4f7a6a', yt: 'https://youtu.be/pZuaan8atG8',
+    id: 'banks-of-the-ohio', title: 'Banks of the Ohio', artist: 'Traditional (19. Jh.)', genre: 'country', level: 2, bpm: 129, bpb: 4, color: '#4f7a6a', yt: 'https://youtu.be/pZuaan8atG8',
     desc: 'Folk- und Bluegrass-Standard mit D, A, D7 und G. Tempo wie im Video (Joan Baez).',
     rhythms: [{ label: 'Klassisch', p: 'B-DUb-DU', desc: 'Boom-Chicka: Basston, ab-auf, Wechselbass, ab-auf', src: 'Bluegrass-Begleitung' }, { label: 'Leichter', p: 'D-D-D-D-', desc: 'Vier Abschläge' }, { label: 'Pop-Muster', p: 'D-DU-UDU', desc: 'Moderner Folk-Klang' }],
     lines: [
@@ -535,7 +549,7 @@ window.SONGS = [
     ],
   },
   {
-    id: 'loch-lomond', title: 'Loch Lomond', artist: 'Traditional (Schottland, vor 1841)', level: 3, bpm: 66, bpb: 4, color: '#3a5f7a', yt: 'https://youtu.be/gb8AGuD2uOI',
+    id: 'loch-lomond', title: 'Loch Lomond', artist: 'Traditional (Schottland, vor 1841)', genre: 'shanty', level: 3, bpm: 66, bpb: 4, color: '#3a5f7a', yt: 'https://youtu.be/gb8AGuD2uOI',
     desc: 'Schottische Ballade mit G, Em, C und D. Fast in jedem Takt zwei Akkorde, also ein gutes Wechsel-Training. Tempo wie im Video (Ella Roberts).',
     rhythms: [{ label: 'Klassisch', p: 'D---D-DU', parts: { Refrain: 'D-DUD-DU' }, desc: 'Schläge auf 1 und 3 treffen genau die Wechsel, im Refrain kräftiger', src: 'Traditionelle Folk-Begleitung' }, { label: 'Leichter', p: 'D---D---', desc: 'Ein Schlag pro Akkord' }, { label: 'Mit Basston', p: 'B-D-b-D-', desc: 'Bass und Schlag im Wechsel' }],
     lines: [
