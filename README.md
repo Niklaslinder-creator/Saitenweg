@@ -64,11 +64,11 @@ Eigene Dateien:
 - `js/tabs.js` – Tab-Parser (Text-Tabs mit Takt-Raster, eingebaute Stücke), `js/patterns.js` – Muster-Erkennung in Tabs (Bausteine, Zupfmuster, Akkordfolge)
 - `js/strum.js` – Anschlagmuster (Achtel/16tel/Triolen, Basston, Vorspielen per Mikrofon), `js/data-rhythms.js` – Muster bekannter Lieder,
 - `js/ocr.js` – Screenshot-Erkennung (Akkorde an die richtige Silbe, Bilder und Spalten zusammensetzen, Strumming-Pfeile und Tabs lesen), `js/tabs.js` – Tab-Stücke und Text-Tab-Import, `js/scales.js` – Tonleitern
-- `js/files.js` – Dateien einlesen (Art erkennen, PDF-Text mit Positionen, Word & Co. setzen, Titel suchen), `js/score.js` – Guitar Pro und MusicXML in Text-Tab mit Zählzeiten umwandeln
 - `js/lyrics.js` – Songtexte: Suche bei LRCLIB, Zeitmarken in Schläge umrechnen, Text auf Akkorde und Tabs verteilen, Karaoke-Anzeige
 - `js/notation.js` – Notensystem als SVG, `js/path.js` – Lernpfad, `js/routine.js` – Tagestraining
 - `js/store.js` – Fortschritt in `localStorage`
 - `js/data-chords.js` – Griffbilder, `js/data-songs.js` – gemeinfreie Lieder und Genres, `js/data-songs-known.js` – bekannte Lieder ohne Text
+- `js/files.js` – Dateien einlesen (Art erkennen, PDF-Text mit Positionen, Word & Co. setzen, Titel suchen), `js/score.js` – Guitar Pro und MusicXML in Text-Tab mit Zählzeiten umwandeln
 - `js/views/*` – die einzelnen Bildschirme, `js/app.js` – Navigation
 - `sw.js` + `manifest.webmanifest` – installierbar & offline (PWA)
 
