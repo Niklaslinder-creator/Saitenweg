@@ -626,6 +626,10 @@ svg.cof { width: 100%; max-width: 300px; height: auto; stroke: none; }
 .dlog i.hit { background: var(--good); }
 .dmsg { min-height: 22px; margin: 6px 0 10px; text-align: center; font-weight: 650; color: var(--muted); }
 .dmsg.good { color: var(--good); }
+#vRate button { white-space: nowrap; }
+.yt.vid { position: sticky; top: calc(env(safe-area-inset-top) + 58px); z-index: 3; }
+.vchords { padding: 4px 0; }
+.vchords .chord-diagram.large svg { width: 116px; height: 145px; }
 .repchips { margin-top: 12px; }
 .repdone { margin: 14px 0 4px; }
 .repdone .repchips { justify-content: center; margin-top: 8px; }

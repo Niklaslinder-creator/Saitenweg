@@ -325,6 +325,7 @@ Views.song = function (el, [id], ctx) {
         <div id="partsBox"></div>
         <div class="spacer"></div>
         <a class="btn primary block" id="goPlay" href="#/songs/${s.id}/play">${ICON.play} Los geht's</a>
+        <a class="btn ghost block${ytParse(ytLink()) ? '' : ' hidden'}" id="goVid" style="margin-top:8px" href="#/songs/${s.id}/video">Zum Originalvideo mitspielen</a>
       </div>
 
       <div class="row" style="margin:22px 0 10px"><h2 class="grow" style="margin:0">Text & Akkorde</h2>
@@ -495,7 +496,7 @@ Views.song = function (el, [id], ctx) {
   function ytCardHtml(edit) {
     const yt = ytParse(ytLink());
     if (yt && !edit) return `<div class="row"><span class="ic" style="width:40px;height:40px">${ICON.play}</span>
-        <div class="grow"><b>Referenz-Video</b><div class="small muted">Original anhören, bevor du loslegst${yt.start ? ' · ab ' + Math.floor(yt.start / 60) + ':' + String(yt.start % 60).padStart(2, '0') : ''}</div></div>
+        <div class="grow"><b>Referenz-Video</b><div class="small muted">Original anhören oder unten dazu mitspielen${yt.start ? ' · ab ' + Math.floor(yt.start / 60) + ':' + String(yt.start % 60).padStart(2, '0') : ''}</div></div>
         <button class="btn small primary" id="ytShow">Anzeigen</button></div>
       <div id="ytBox"></div>
       <div class="row small" style="margin-top:8px;justify-content:flex-end"><a href="javascript:void 0" class="muted" id="ytEdit" style="text-decoration:underline">Link ändern</a></div>`;
@@ -520,6 +521,7 @@ Views.song = function (el, [id], ctx) {
       if (v && !ytParse(v)) { UI.toast('Das sieht nicht nach einem YouTube-Link aus'); return; }
       prefs.yt = v; saveSongPrefs(s, prefs);
       c.innerHTML = ytCardHtml(); bindYt();
+      el.querySelector('#goVid').classList.toggle('hidden', !v);
       if (v) UI.toast('Video gespeichert');
     };
   }

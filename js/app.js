@@ -15,6 +15,7 @@
     { re: /^\/songs\/([\w-]+)$/, tab: 'songs', title: 'Lied', back: '#/songs', view: () => Views.song },
     { re: /^\/songs\/([\w-]+)\/play$/, tab: 'songs', title: 'Mitspielen', back: null, view: () => Views.songPlay },
     { re: /^\/songs\/([\w-]+)\/drill$/, tab: 'songs', title: 'Stelle üben', back: null, view: () => Views.songDrill },
+    { re: /^\/songs\/([\w-]+)\/video$/, tab: 'songs', title: 'Zum Video spielen', back: null, view: () => Views.songVideo },
     { re: /^\/picking$/, tab: 'songs', title: 'Fingerpicking', back: '#/songs', view: () => Views.picking },
     { re: /^\/picking-new$/, tab: 'songs', title: 'Tab einfügen', back: '#/picking', view: () => Views.pickingNew },
     { re: /^\/picking\/([\w-]+)$/, tab: 'songs', title: 'Tab', back: '#/picking', view: () => Views.pickingPlay },
@@ -42,7 +43,7 @@
     $$('#tabbar a').forEach(a => a.classList.toggle('active', a.dataset.tab === r.tab));
     const back = $('#backBtn');
     let backTarget = r.back;
-    if (/play|drill/.test(r.re.source)) backTarget = '#/songs/' + params[0];
+    if (/play|drill|video/.test(r.re.source)) backTarget = '#/songs/' + params[0];
     const st = /^st_g\d+_(.+)$/.exec(params[0] || '');
     if (r.re.source.startsWith('^\\/picking\\/') && st) backTarget = '#/songs/' + st[1];
     back.classList.toggle('hidden', !backTarget);
