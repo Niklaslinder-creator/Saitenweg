@@ -34,7 +34,7 @@ window.Lyrics = (function () {
       try { r = await fetch(API + path + '?' + new URLSearchParams(params), { signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }); }
       catch (e) { const x = new Error('offline'); x.offline = true; throw x; }
       finally { clearTimeout(tm); }
-      if ((r.status === 503 || r.status === 429) && n < 2) { await wait(1200 * (n + 1)); continue; }
+      if ((r.status === 503 || r.status === 429) && n < 3) { await wait(Math.min(8000, Math.max(1200 * (n + 1), 1000 * (parseFloat(r.headers.get('retry-after')) || 0)))); continue; }
       if (r.status === 404) return null;
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
@@ -374,25 +374,40 @@ window.Lyrics = (function () {
     const midSlot = voc.map(s => s.beats).sort((a, b) => a - b)[voc.length >> 1];
     const gaps = L.slice(1).map((l, i) => l.b - L[i].b).filter((g, i) => info[i + 1].z === info[i].z).sort((a, b) => a - b);
     const typ = Math.max(bpb * 0.75, Math.min(8 * bpb, has && gaps.length ? gaps[gaps.length >> 1] : Math.min(room / N, midSlot)));
-    if (!voc.some(s => s.tab) && N * typ > 1.5 * room && N > voc.length) return grow(secsRaw, slots, st, info, L, { typ, bpb, has, bpc });
+    // Nur die Akkordfolge vorhanden (Strophe und Refrain je einmal)? Dann das ganze Lied daraus aufbauen
+    const total = slots.reduce((a, s) => a + s.beats, 0);
+    if (!voc.some(s => s.tab) && N * typ > 1.5 * room && N > voc.length && (!has || L[N - 1].b > 1.6 * total)) return grow(secsRaw, slots, st, info, L, { typ, bpb, has, bpc });
 
     const P0 = L.map(l => l.b), tapped = !!en.tap;
     // Angetippte Zeilen gehören fest zu dem Platz, der gerade lief (kurz vor dem Wechsel getippt = schon der nächste)
     const pin = info.map((l, i) => { if (!tapped || en.tap[i] === undefined) return -1; const b = en.tap[i] + 1; let j = 0; while (slots[j + 1] && slots[j + 1].start <= b) j++; return j; });
     function solve(P) {
-      const M = slots.length, dp = [], from = [];
+      // P: erwarteter Beginn jeder Zeile in Schlägen (oder null). from: k + 1 Zeilen auf diesem Platz, -1 = Zeile ausgelassen, -2 = eine Zeile über zwei Plätze
+      const M = slots.length, dp = [], from = [], W = 1, CAP = 3;
+      const away = (i, b) => Math.abs(P[i] - b) / bpb, late = d => (tapped ? Math.min(10, d) * 1.5 : Math.min(CAP, d) * W);
       for (let j = 0; j <= M; j++) { dp.push(new Float64Array(N + 1).fill(1e9)); from.push(new Int16Array(N + 1)); }
       dp[0][0] = 0;
-      const skip = j => { for (let i = 0; i < N; i++) { const c = dp[j][i] + (pin[i] >= 0 ? 40 : 2.5); if (c < dp[j][i + 1]) { dp[j][i + 1] = c; from[j][i + 1] = -1; } } };
+      const skip = j => { for (let i = 0; i < N; i++) { const c = dp[j][i] + (pin[i] >= 0 ? 40 : j === M && P && P[i] >= total - bpb ? 0.3 : 2.5); if (c < dp[j][i + 1]) { dp[j][i + 1] = c; from[j][i + 1] = -1; } } };
       for (let j = 0; j < M; j++) {
         skip(j);
-        const s = slots[j], kMax = Math.min(s.tab ? 16 : 4, Math.max(1, Math.ceil(s.beats / Math.max(2, typ * 0.5))));
+        const s = slots[j], nx = slots[j + 1], kMax = Math.min(s.tab || s.inst ? 16 : 4, Math.max(1, Math.ceil(s.beats / Math.max(2, typ * 0.5))));
+        // Kurze Akkordzeilen: Eine Textzeile kann über zwei davon laufen
+        const two = P && nx && !s.tab && !nx.tab && !s.inst && nx.si === s.si && s.beats <= typ * 0.75 && s.beats + nx.beats <= typ * 1.6;
         for (let i = 0; i <= N; i++) {
           if (dp[j][i] >= 1e9) continue;
+          if (two && i < N && pin[i] < 0) {
+            let c = j * 0.0002 + Math.abs(Math.log2((s.beats + nx.beats) / typ)) * 0.5 + (s.outro ? 0.3 : 0) + (s.first && !info[i].first ? 1 : !s.first && info[i].first ? 0.5 : 0);
+            if (!s.outro && refLine[i] !== s.ref) c += 0.6;
+            if (P) c += late(away(i, s.start));
+            if (dp[j][i] + c < dp[j + 2][i + 1] - 1e-9) { dp[j + 2][i + 1] = dp[j][i] + c; from[j + 2][i + 1] = -2; }
+          }
           for (let k = 0; k <= kMax && i + k <= N; k++) {
             let c = 0;
             if (!k) c = s.inst ? 0 : (s.outro ? 0.1 : 1.2 * Math.min(1.5, s.beats / typ)) + (i && i < N && !info[i].first ? 1 : 0);   // Lücke mitten im Absatz vermeiden
-            else {
+            else if (s.inst && P && !tapped) {
+              // Gesang in einem Zwischenspiel (Rufe, zweite Refrainhälfte): nur wenn die Zeitmarken dorthin zeigen
+              for (let m = 0; m < k; m++) { const p = P[i + m]; c += 1.2 + late(Math.max(0, s.start - 1 - p, p - (s.start + s.beats - 1)) / bpb) * 2; }
+            } else {
               c += k * ((s.inst ? 3 : s.outro ? 0.3 : 0) + j * 0.0002) + Math.abs(Math.log2(s.beats / k / typ)) * 0.5 * k;
               if (s.first && !info[i].first) c += 1;
               if (!s.first && info[i].first) c += 0.5;
@@ -400,7 +415,7 @@ window.Lyrics = (function () {
                 if (m && info[i + m].first) c += 1.5;
                 if (!s.inst && !s.outro && refLine[i + m] !== s.ref) c += 0.6;
                 if (pin[i + m] >= 0) c += pin[i + m] === j ? (s.inst ? -3 : 0) : 25;
-                if (P) { const d = Math.abs(P[i + m] - (s.start + m * s.beats / k)) / bpb; c += tapped ? Math.min(10, d) * 1.5 : Math.min(3, d) * 0.4; }
+                if (P) c += late(away(i + m, s.start + m * s.beats / k));
               }
             }
             if (dp[j][i] + c < dp[j + 1][i + k] - 1e-9) { dp[j + 1][i + k] = dp[j][i] + c; from[j + 1][i + k] = k + 1; }
@@ -413,62 +428,111 @@ window.Lyrics = (function () {
       while (j > 0 || i > 0) {
         const f = from[j][i];
         if (f === -1) { i--; continue; }
+        if (f === -2) { j -= 2; i--; got[j].push(i); got[j].two = true; continue; }
         if (!f) break;
         const k = f - 1; j--;
         for (let m = 0; m < k; m++) got[j].push(i - k + m);
         i -= k;
       }
-      return { got, cost: dp[M][N] };
+      return { got, cost: dp[M][N], P };
     }
-    let got;
-    if (tapped) got = solve(P0).got;
-    else if (!has) got = solve(null).got;
+    let got, P = null;
+    if (tapped || !has) got = solve(tapped ? P0 : null).got;
     else {
       // Tempo und Anfang der Aufnahme sind nur ungefähr bekannt. Darum von zwei Seiten beginnen (nur Aufbau, nur Zeitmarken),
       // jeweils Tempo und Versatz daraus bestimmen, neu zuordnen und am Ende die stimmigste Lösung nehmen.
       const med = a => a.sort((x, y) => x - y)[a.length >> 1];
-      const line = g0 => {
-        const pts = g0.flatMap((g, j) => g.map((i, m) => [P0[i], slots[j].start + m * slots[j].beats / g.length])), sl = [];
+      const points = g0 => g0.flatMap((g, j) => (slots[j].inst ? [] : g.map((i, m) => [i, slots[j].start + m * slots[j].beats / g.length])));
+      const line = (g0, local) => {
+        const pts = points(g0), sl = [];
         if (pts.length < 4) return null;
-        for (let a = 0; a < pts.length; a++) for (let b = a + 3; b < pts.length; b += 2) if (pts[b][0] - pts[a][0] > 8) sl.push((pts[b][1] - pts[a][1]) / (pts[b][0] - pts[a][0]));
-        const k = sl.length ? Math.max(0.75, Math.min(1.33, med(sl))) : 1, d = med(pts.map(p => p[1] - k * p[0]));
-        return P0.map(p => k * p + d);
+        for (let a = 0; a < pts.length; a++) for (let b = a + 3; b < pts.length; b += 2) if (P0[pts[b][0]] - P0[pts[a][0]] > 8) sl.push((pts[b][1] - pts[a][1]) / (P0[pts[b][0]] - P0[pts[a][0]]));
+        const k = sl.length ? Math.max(0.75, Math.min(1.33, med(sl))) : 1;
+        if (!local) { const d = med(pts.map(p => p[1] - k * P0[p[0]])); return P0.map(p => k * p + d); }
+        // Versatz nur aus den Nachbarzeilen: Aufnahme und Lied können an einer Stelle verschieden lang sein
+        return P0.map((p, i) => { const near = pts.slice().sort((a, b) => Math.abs(a[0] - i) - Math.abs(b[0] - i)).slice(0, 9); return k * p + med(near.map(q => q[1] - k * P0[q[0]])); });
       };
       let best = null;
       [solve(null), solve(P0)].forEach(r => {
-        for (let n = 0; n < 3; n++) {
-          const P = line(r.got);
-          if (!P) break;
-          const q = solve(P), same = r.cost !== undefined && Math.abs(q.cost - r.cost) < 1e-6;
-          r = q;
+        for (let n = 0; n < 5; n++) {
+          const Q = line(r.got, n > 2);
+          if (!Q) break;
+          r = solve(Q);
           if (!best || r.cost < best.cost - 1e-6) best = r;
-          if (same) break;
         }
       });
-      got = (best || solve(P0)).got;
+      best = best || solve(P0);
+      got = best.got; P = best.P;
     }
     if (!got.some(g => g.length)) return null;
+    const extra = place(slots, got, info);
     // Neue Abschnitte bauen
     let i0 = 0;
     return secsRaw.map((sec, si) => {
       const lines = [];
+      let skip = -1;
       sec.lines.forEach((l, li) => {
         const j = slots.findIndex(s => (s.tab ? i0 + li >= s.tab.first && i0 + li <= s.tab.last : s.li === i0 + li));
         const s = slots[j], g = s ? got[j] : [];
-        if (!s || !g.length) { lines.push(l); return; }
-        if (s.tab) {
+        if (s && j === skip) return;
+        if (!s || !g.length) lines.push(l);
+        else if (s.tab) {
           lines.push(l);
           // Zeilen hinter der Tab-Zeile, in deren Zeit sie fallen
           const rows = s.tab.rows, at = m => m * s.beats / g.length;
           g.forEach((i, m) => { let r = rows[0]; rows.forEach(q => { if (q.start - s.start <= at(m) + 1e-6) r = q; }); if (r.li === i0 + li) lines.push({ lyric: L[i].x, chords: [], at: at(m), len: s.beats / g.length }); });
-          return;
+        } else if (g.two) { lines.push(chordRow(L[g[0]].x, s.chords.concat(slots[j + 1].chords))); skip = j + 1; }
+        else if (s.inst && P) {
+          // Zwischenspiel in Zeilen teilen und den Gesang dorthin setzen, wo er in der Aufnahme kommt
+          const parts = cut(s.chords, Math.max(g.length, Math.round(s.beats / typ))), len = s.beats / parts.length;
+          let m = 0;
+          parts.forEach((p, q) => {
+            const left = parts.length - q, take = m < g.length && (g.length - m >= left || P[g[m]] < s.start + (q + 0.5) * len);
+            lines.push(chordRow(take ? L[g[m++]].x : '', p));
+          });
+          while (m < g.length) lines[lines.length - 1].lyric += ' ' + L[g[m++]].x;
+        } else {
+          const parts = cut(s.chords, g.length);
+          g.forEach((i, m) => { if (parts[m]) lines.push(chordRow(L[i].x, parts[m])); else lines[lines.length - 1].lyric += ' ' + L[i].x; });
         }
-        const parts = cut(s.chords, g.length);
-        g.forEach((i, m) => { if (parts[m]) lines.push(chordRow(L[i].x, parts[m])); else lines[lines.length - 1].lyric += ' ' + L[i].x; });
+        // Text, für den das Lied zu kurz ist: dieselben Akkorde noch einmal
+        const last = g.two ? j + 1 : j;
+        if (s && !(s.tab && s.tab.last !== i0 + li)) (extra[last] || []).forEach(e => lines.push(chordRow(L[e.i].x, e.chords)));
       });
       i0 += sec.lines.length;
       return { name: sec.name, lines };
     });
+  }
+
+  /* Ausgelassene Zeilen doch unterbringen, damit immer der ganze Text zu sehen ist: Ein bis zwei kommen zur Nachbarzeile,
+     längere Stücke werden angehängt. Ergänzt got, → { Platz: [{ i: Textzeile, chords }] } */
+  function place(slots, got, info) {
+    const extra = {}, at = [];
+    got.forEach((g, j) => g.forEach(i => { at[i] = j; }));
+    // Eine Zeile über zwei Plätze wieder teilen, wenn weiterer Text dazukommt
+    const join = (j, run, before) => {
+      const g = got[j];
+      if (!g.two) { if (before) g.unshift(...run); else g.push(...run); return; }
+      g.two = false;
+      if (before) { got[j + 1].push(...g); got[j] = run; } else got[j + 1].push(...run);
+    };
+    for (let a = 0; a < info.length; a++) {
+      if (at[a] !== undefined) continue;
+      let z = a;
+      while (z + 1 < info.length && at[z + 1] === undefined) z++;
+      const prev = a ? at[a - 1] : undefined, next = at[z + 1], run = [];
+      for (let i = a; i <= z; i++) run.push(i);
+      const own = prev === undefined ? [] : slots.map((s, j) => j).filter(j => slots[j].chords && slots[j].si === slots[prev].si);
+      if (prev === undefined || (run.length < 3 && next !== undefined && info[a].first && !info[z + 1].first)) join(next, run, true);
+      else if (run.length < 3 || !own.length || slots[prev].inst) join(prev, run, false);
+      else {
+        // Neuer Absatz am Ende eines Abschnitts: Akkorde des Abschnitts von vorn, sonst dort weiter
+        const last = got[prev].two ? prev + 1 : prev, from = info[a].first && last === own[own.length - 1] ? 0 : own.indexOf(last) + 1;
+        extra[last] = run.map((i, m) => ({ i, chords: slots[own[(from + m) % own.length]].chords }));
+      }
+      a = z;
+    }
+    return extra;
   }
 
   /* Das Lied hat nur die Akkordfolge (z. B. Strophe und Refrain je einmal), der Text ist länger:
@@ -479,7 +543,7 @@ window.Lyrics = (function () {
     const partsOf = si => slots.filter(s => s.si === si && s.chords).flatMap(s => cut(s.chords, Math.max(1, Math.round(s.beats / typ))));
     const name = si => secsRaw[si].name || '';
     const refs = vocal.filter(si => REF.test(name(si)) && !PRE.test(name(si))), bridge = vocal.find(si => BRIDGE.test(name(si)));
-    let verses = vocal.filter(si => !refs.includes(si) && si !== bridge && !PRE.test(name(si)));
+    let verses = vocal.filter(si => !refs.includes(si) && !BRIDGE.test(name(si)) && !PRE.test(name(si)));
     if (!verses.length) verses = vocal;
     const out = [];
     const keep = si => out.push(secsRaw[si]);
@@ -505,7 +569,7 @@ window.Lyrics = (function () {
       const parts = partsOf(si), lines = [];
       s.lines.forEach((l, m) => { lines.push(chordRow(l.x, parts[m % parts.length])); });
       // Akkordfolge zu Ende spielen, damit der nächste Teil wieder vorn beginnt
-      for (let m = s.lines.length; m % parts.length; m++) lines.push(chordRow('', parts[m]));
+      for (let m = s.lines.length; m % parts.length; m++) lines.push(chordRow('', parts[m % parts.length]));
       out.push({ name: nm, lines });
       const at = spots.indexOf(k);
       if (at >= 0) keep(mid[at]);
@@ -738,7 +802,7 @@ window.Lyrics = (function () {
       const r = await search(list[i].title, list[i].artist, list[i].dur);
       if (r.state === 'offline' || r.state === 'error') return { ok, n: i, state: r.state };
       if (r.state === 'found') { set(list[i].id, fromRecord(r.best)); ok++; } else markNone(list[i].id);
-      await wait(250);
+      await wait(500);
     }
     return { ok, n: list.length };
   }
