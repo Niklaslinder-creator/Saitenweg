@@ -2,8 +2,8 @@
 
 Eine Lern-App für Gitarre, ähnlich wie Strum: Lieder mitspielen, Fingerpicking nach Tabs, Tonleitern,
 Akkorde üben, Noten lesen, Theorie lernen, Gitarre stimmen. Die App hört über das Mikrofon zu und erkennt
-Töne und Akkorde. **Alles läuft lokal im Browser** – keine Anmeldung, kein Server, keine KI-Verbindung
-(auch die Screenshot-Erkennung läuft direkt auf dem Gerät).
+Töne und Akkorde. **Alles läuft lokal im Browser** – keine Anmeldung, kein eigener Server, keine KI-Verbindung
+(auch die Screenshot-Erkennung läuft direkt auf dem Gerät). Nur fehlende Songtexte holt die App aus dem Internet (siehe unten).
 Dein Fortschritt wird nur auf deinem Gerät gespeichert.
 
 ## Am iPhone
@@ -35,10 +35,17 @@ Oder einfach den GitHub-Pages-Link oben im Browser öffnen.
 | Start     | **Tagestraining** (täglicher Plan, ca. 15 Min), Tagesziel, Streak, Level, Wochenübersicht, Lernpfad mit 56 Schritten in 4 Kapiteln |
 | Lieder    | **Bibliothek mit 107 Einträgen**, nach Genre, Schwierigkeit und Suche filterbar: 70 bekannte Lieder (Country, Folk, Rock, Pop …) mit Akkorden, Ablauf, Tempo und Anschlag, aber ohne Text (geschützt), 35 gemeinfreie Lieder mit Text und 2 Übungen, alle Lieder mit YouTube-Referenzvideo; **Lied per Screenshots hinzufügen** (Akkorde, Text, Abschnitte, Capo, Tempo, Strumming-Pattern und Tabs werden erkannt, auch aus mehreren Bildern und zweispaltigen Seiten) oder Chord-Sheet einfügen; **Anschlag wie im Original** für jedes Lied, dazu leichtere Variante und Alternativen, Muster je Abschnitt (z. B. Refrain), eigenes Muster antippen oder vorspielen; Versionen Original / ohne Capo / leichter mit Capo / vereinfacht; Transponieren; Mitspielen mit Lauflinie, Text und Mikrofon-Wertung; **Tabs und Akkorde in einem Lied**: Riffs, Intros und Soli laufen beim Mitspielen an ihrer Stelle mit und gehen direkt in die Akkorde über, eigene Tabs lassen sich in Lieder einfügen, Start ab jedem Abschnitt; YouTube-Referenzvideo pro Lied |
 | Fingerpicking | Tab-Player mit Griffbrett-Anzeige (welche Saite, welcher Bund), Modi Mitspielen / Warten auf mich / Anhören; Tempo frei bis 240 BPM, Originaltempo und Notenwert pro Tab einstellbar (Sechzehntel werden an der Taktlänge erkannt); **Muster**: die App zerlegt jede Tab in Bausteine (A, B, C …), zeigt das Zupfmuster der rechten Hand und die Akkordfolge, jeder Baustein, jede Folge und die rechte Hand allein (leere Saiten) lassen sich in Schleife üben, auf Wunsch mit **Tempo-Treppe** bis zum Originaltempo; 7 Übungen und Stücke; Text-Tabs einfügen; Tabs aus Liedern und Screenshots üben |
+| Mitsingen | Fehlt einem Lied oder einer Tab der Text, lädt die App ihn zu Titel und Interpret aus der freien Datenbank [LRCLIB](https://lrclib.net). Bei Tabs laufen die Wörter unter den Tönen mit, bei Akkord-Liedern stehen sie unter den Akkorden. Kurze Zupfmuster wiederholen sich, bis das Lied zu Ende ist; „Zeilen antippen“ passt den Text von Hand an; „Alle Texte jetzt laden“ in den Einstellungen für unterwegs |
 | Üben      | Akkord-Trainer, Akkordwechsel (30 oder 60 s, zählt per Mikrofon), **Rhythmus-Trainer** (misst dein Strumming-Timing), **Tonleitern & Tonfolgen** (11 Übungen), **Tonfolgen-Echo**, Noten-Finder, Noten spielen (vom Notenblatt), **Griffbrett-Karte**, **Was spiele ich?** (Akkord-Erkennung live), **Aufnehmen & anhören**, Metronom, Akkord-Bibliothek |
 | Theorie   | 21 Kapitel mit Erklärung und je 10 Aufgaben: **Grundlagen** (Tabs, Griffbrett, Rhythmus, Tab-Zeichen, Liedaufbau, Noten lesen), **Tonleitern** (Intervalle, Dur, Moll, Pentatonik), **Akkorde** (Aufbau, Farben, Slash-Akkorde, Barré verschieben), **Lieder verstehen** (Stufen, Akkordfolgen, Capo, Quintenzirkel, Blues), **Gehör**; viele Kapitel mit Hörbeispielen |
 | Stimmen   | Stimmgerät mit 11 Stimmungen (Standard, Halbton/Ganzton tiefer, Drop D/C#/C, Open G/D/E/C, DADGAD), chromatisch |
 | Einstellungen | Design Holz/Papier/automatisch, deutsche Notennamen (H/B), Linkshänder, Tagesziel, Mikrofon-Empfindlichkeit, Kammerton, Sicherung |
+
+## Songtexte und Datenschutz
+
+Songtexte sind meist urheberrechtlich geschützt. Deshalb liegen sie nicht in diesem Repo, sondern die App lädt sie erst auf dem
+Gerät und speichert sie nur dort. Übertragen werden dabei nur Titel und Interpret an lrclib.net. Unter Einstellungen → „Songtexte“
+lässt sich das automatische Laden abschalten.
 
 ## Technik (für später)
 
@@ -51,6 +58,7 @@ Reines HTML/CSS/JavaScript ohne Build-Schritt. Einzige Bibliothek ist [Tesseract
 - `js/tabs.js` – Tab-Parser (Text-Tabs mit Takt-Raster, eingebaute Stücke), `js/patterns.js` – Muster-Erkennung in Tabs (Bausteine, Zupfmuster, Akkordfolge)
 - `js/strum.js` – Anschlagmuster (Achtel/16tel/Triolen, Basston, Vorspielen per Mikrofon), `js/data-rhythms.js` – Muster bekannter Lieder,
 - `js/ocr.js` – Screenshot-Erkennung (Akkorde an die richtige Silbe, Bilder und Spalten zusammensetzen, Strumming-Pfeile und Tabs lesen), `js/tabs.js` – Tab-Stücke und Text-Tab-Import, `js/scales.js` – Tonleitern
+- `js/lyrics.js` – Songtexte: Suche bei LRCLIB, Zeitmarken in Schläge umrechnen, Text auf Akkorde und Tabs verteilen, Karaoke-Anzeige
 - `js/notation.js` – Notensystem als SVG, `js/path.js` – Lernpfad, `js/routine.js` – Tagestraining
 - `js/store.js` – Fortschritt in `localStorage`
 - `js/data-chords.js` – Griffbilder, `js/data-songs.js` – gemeinfreie Lieder und Genres, `js/data-songs-known.js` – bekannte Lieder ohne Text

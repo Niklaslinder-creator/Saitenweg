@@ -69,6 +69,7 @@ Views.pickingPlay = function (el, [id], ctx) {
   let data, ana, bounds, fwin, PX, bpb, stepB, guess, full, sel = null, TOP = 14;
   let raf = 0, clock = null, running = false, starting = false, runId = 0, retried = false, liveTempo = null, headX = 90;
   let stats = [], lastEv = -1, lastBar = -1;
+  let lines = [], inlineTxt = false, tick = null, rib = null, lyrCard = null, tapping = null, songPos = 0;   // Songtext zum Mitsingen
   const $ = q => el.querySelector(q);
 
   /* ---- Daten ---- */
@@ -82,6 +83,7 @@ Views.pickingPlay = function (el, [id], ctx) {
     PX = Math.max(64, Math.ceil(28 / stepB));
     TOP = ana ? 30 : 14;
     guess = piece.ascii ? Tabs.guessStep(Tabs.parseAscii(piece.ascii, 0.5), bpb) : null;
+    loadLines();
     full = { key: 'all', events: data.events, total: data.total, bars: bounds, barNo0: 0, pickup: piece.pickup || 0, labels: barLabels(0, bounds.length) };
   }
   function chordAt(i) {
@@ -101,7 +103,33 @@ Views.pickingPlay = function (el, [id], ctx) {
     return out;
   }
   const cur = () => sel || full;
-  const looping = () => !!(cur().loop || P.loop);
+  const looping = () => !!(cur().loop || P.loop || singLoop());
+
+  /* ---- Songtext: geladen oder eingefügt, sonst aus der Tab selbst bzw. aus dem Lied, zu dem sie gehört ---- */
+  const sing = () => Object.assign({ on: true, loop: true }, T().sing);
+  function setSing(k, v) { T().sing = Object.assign({}, T().sing, { [k]: v }); Store.save(); }
+  function loadLines() {
+    const en = Lyrics.get(piece.id);
+    inlineTxt = false;
+    if (en) { lines = Lyrics.timed(en, { bpm: orig(), bpb }); return; }
+    lines = piece.lyr ? (typeof piece.lyr[0] === 'string' ? Lyrics.onNotes(piece.lyr, data.events) : Lyrics.atBeats(piece.lyr))
+      : isSongTab ? partLines() : piece.ascii ? Lyrics.inTab(piece.ascii, data) || [] : [];
+    inlineTxt = lines.length > 0;
+  }
+  // Tab-Teil eines Liedes: der Text, der im Lied zu diesem Teil gehört
+  function partLines() {
+    const s = findSong(piece.song), prefs = songPrefs(s);
+    Lyrics.attach(s, prefs);
+    const e = songTimeline(s, Object.assign({}, prefs, { tabs: true })).events.find(x => x.tab && songTabId(s, x.n) === piece.id);
+    if (!e || !data.events.length) return [];
+    const d = e.notes[0].start - data.events[0].start;
+    return e.lyr.map(l => ({ x: l.x, b: l.b - d, e: l.e - d, w: l.w.map(([p, b]) => [p, b - d]) }));
+  }
+  const singing = () => !sel && lines.length > 0 && sing().on;
+  const textEnd = () => (lines.length ? lines[lines.length - 1].e : 0);
+  // Kurzes Zupfmuster, langer Text: Tab so oft wiederholen, bis der Text zu Ende ist
+  const canRepeat = () => lines.length > 0 && textEnd() > data.total + bpb;
+  const singLoop = () => !!tapping || (singing() && canRepeat() && sing().loop);
 
   /* ---- Tempo (pro Tab gespeichert) ---- */
   const orig = () => piece.bpm || 80;
@@ -161,6 +189,7 @@ Views.pickingPlay = function (el, [id], ctx) {
 
   /* ---- Darstellung ---- */
   const tabY = s => TOP + (s - 1) * 22;
+  const laneH = () => TOP + 5 * 22 + 16 + (singing() ? 24 : 0);
   function laneHtml(S) {
     const copies = looping() ? 2 : 1;
     let h = [1, 2, 3, 4, 5, 6].map(s => `<div class="tstr" style="top:${tabY(s)}px"><span>${Music.stringLabel(6 - s)}</span></div>`).join('');
@@ -172,7 +201,7 @@ Views.pickingPlay = function (el, [id], ctx) {
       S.events.forEach((e, i) => e.notes.forEach(n => { h += `<div class="tn${c ? ' nx' : ''}" data-i="${i}" data-c="${c}" style="left:${off + e.start * PX}px;top:${tabY(n.s)}px">${n.f}</div>`; }));
     }
     if (copies === 1) h += `<div class="tbar" style="left:${S.total * PX}px;top:${TOP}px"></div>`;
-    return h + '</div>';
+    return h + '</div>' + (singing() ? `<div class="ltrack" id="ltrack" style="top:${TOP + 5 * 22 + 14}px"></div>` : '');
   }
   function shapeMarks() {
     return piece.shape ? piece.shape.map(p => {
@@ -191,7 +220,8 @@ Views.pickingPlay = function (el, [id], ctx) {
       <div id="selBox"></div>
       <div class="card" style="padding:10px 8px 4px"><div class="fretboard" id="fb"></div></div>
       <div class="row small" style="margin:-2px 2px 6px"><span class="muted grow" id="chordLbl"></span><span class="muted" id="posLbl"></span></div>
-      <div class="tablane${ana ? ' lab' : ''}" id="lane" style="height:${TOP + 5 * 22 + 16}px"></div>
+      <div class="tablane${ana ? ' lab' : ''}" id="lane"></div>
+      <div id="kar" class="hidden"></div>
       <div class="waithint hidden" id="waitHint"></div>
       ${ana && ana.useful ? flowHtml() : ''}
       <div class="row small" style="margin-top:8px"><span class="muted">Gehört:</span><b id="heard">–</b><span class="grow"></span><span class="muted" id="score"></span></div>
@@ -209,6 +239,7 @@ Views.pickingPlay = function (el, [id], ctx) {
         <div class="setting"><div><b>Tempo steigern</b><div class="small muted">Startet bei 60 % und wird nach jedem sauberen Durchgang etwas schneller, bis zum Originaltempo</div></div><label class="switch"><input type="checkbox" id="ramp" ${P.ramp ? 'checked' : ''}><i></i></label></div>
         <div class="setting"><div><b>App spielt leise mit</b><div class="small muted">Beim Mitspielen und Warten</div></div><label class="switch"><input type="checkbox" id="snd" ${P.sound ? 'checked' : ''}><i></i></label></div>
       </div>
+      ${piece.shape || piece.artist === 'Übung' || piece.instrumental ? '' : '<div class="card" id="lyrCard"></div>'}
       ${editable && guess && Math.abs(guess.step - stepB) > 1e-3 ? `<div class="card hintcard" id="stepHint"><b>Klingt die Tab zu ${guess.step < stepB ? 'langsam' : 'schnell'}?</b>
         <p class="small" style="margin:6px 0 10px">Jeder Takt dieser Tab hat <b>${guess.perBar} Schritte</b>. Bei einem ${bpb}/4-Takt ist ein Schritt dann eine <b>${stepWord(guess.step)}</b>. Gerade liest die App ihn als ${stepWord(stepB)}, also ${guess.step < stepB ? 'zu langsam' : 'zu schnell'}.</p>
         <button class="btn small primary" id="stepFix">Schritt = ${stepWord(guess.step)} einstellen</button></div>` : ''}
@@ -227,6 +258,84 @@ Views.pickingPlay = function (el, [id], ctx) {
     bind();
     renderPlayer();
     updTempo();
+    bindLyrics();
+  }
+
+  /* ---- Karte „Songtext“ ---- */
+  const barOf = b => Math.floor((b + 1e-6) / bpb) + 1;
+  function bindLyrics() {
+    const box = $('#lyrCard');
+    if (lyrCard) lyrCard.stop();
+    lyrCard = null;
+    if (!box) return;
+    if (inlineTxt) {
+      box.innerHTML = `<div class="row"><span class="ic">${ICON.note}</span><div class="grow"><b>Songtext</b><div class="small muted">${piece.lyr ? 'Läuft beim Spielen mit, zum Mitsingen' : isSongTab ? 'Aus dem Lied übernommen' : 'Steht in der eingefügten Tab'}</div></div>
+        <label class="switch"><input type="checkbox" data-f="on" ${sing().on ? 'checked' : ''}><i></i></label></div>`;
+      bindSing(box);
+      return;
+    }
+    if (isSongTab) { box.remove(); return; }   // den Text lädt man beim Lied
+    lyrCard = Lyrics.card(box, {
+      get: () => Lyrics.get(piece.id), set: en => Lyrics.set(piece.id, en), del: () => Lyrics.markNone(piece.id),
+      none: () => Lyrics.noneFor(piece.id), markNone: () => Lyrics.markNone(piece.id),
+      title: () => (piece.title === 'Meine Tab' ? '' : piece.title), artist: () => piece.artist, dur: piece.dur, auto: true,
+      intro: 'Zum Mitsingen: Die App holt den Text aus einer freien Online-Datenbank und lässt ihn unter der Tab mitlaufen. Er bleibt nur auf deinem Gerät.',
+      extra: singHtml, bindExtra: bindSing, onChange: () => { stop(); loadLines(); lyrCard.render(); renderPlayer(); },
+    });
+  }
+  function singHtml(en) {
+    const rep = canRepeat(), n = en.tap ? Object.keys(en.tap).length : 0;
+    const est = Lyrics.tempoFrom(data.total, en.dur || 0), odd = est && bounds.length >= 24 && !n && Math.abs(est - orig()) > orig() * 0.04;
+    return `<div class="setting"><div><b>Text mitlaufen lassen</b><div class="small muted">Unter der Tab, im Takt der Töne</div></div><label class="switch"><input type="checkbox" data-f="on" ${sing().on ? 'checked' : ''}><i></i></label></div>
+      ${rep ? `<div class="setting"><div><b>Tab wiederholen, bis der Text zu Ende ist</b><div class="small muted">Die Tab hat ${bounds.length} Takte, das ganze Lied etwa ${barOf(textEnd())}</div></div><label class="switch"><input type="checkbox" data-f="loop" ${sing().loop ? 'checked' : ''}><i></i></label></div>` : ''}
+      <div class="setting"><div><b>Gesang beginnt in Takt</b><div class="small muted">${n ? `Von dir angetippt (${n} Zeile${n > 1 ? 'n' : ''})` : Lyrics.isTimed(en) ? `Aus der Aufnahme berechnet, bei ${orig()} BPM` : 'Der Text hat keine Zeitmarken: Takt einstellen oder Zeilen antippen'}</div></div>
+        <div class="row nowrap" style="gap:8px"><button class="btn small" data-a="off-" aria-label="Früher">−</button><b style="min-width:26px;text-align:center">${lines.length ? barOf(lines[0].b) : ''}</b><button class="btn small" data-a="off+" aria-label="Später">+</button></div></div>
+      <p class="small muted" style="margin:10px 0 0">Passt der Text nicht zu den Tönen? Lass die App spielen und tippe am Anfang jeder Zeile. Schon zwei, drei Zeilen reichen, den Rest rechnet sie aus.</p>
+      ${odd ? `<div class="card hintcard" style="margin:10px 0 0"><p class="small" style="margin:0 0 8px">Geht diese Tab über das ganze Lied? Dann wäre das Originaltempo etwa <b>${est} BPM</b> statt ${orig()} (Länge der Aufnahme: ${Math.floor(en.dur / 60)}:${String(en.dur % 60).padStart(2, '0')}).</p><button class="btn small" data-a="est">${est} BPM übernehmen</button></div>` : ''}
+      <div class="row wrap" style="gap:8px;margin-top:10px"><button class="btn small" data-a="tapgo">Zeilen antippen</button>${n || en.off ? '<button class="btn small ghost" data-a="untap">Wieder automatisch</button>' : ''}</div>`;
+  }
+  function bindSing(box) {
+    const on = (q, f) => { const b = box.querySelector(q); if (b) { if (b.type === 'checkbox') b.onchange = () => f(b.checked); else b.onclick = f; } };
+    const redo = () => { stop(); loadLines(); if (lyrCard) lyrCard.render(); renderPlayer(); };
+    on('[data-f="on"]', v => { setSing('on', v); redo(); });
+    on('[data-f="loop"]', v => { setSing('loop', v); redo(); });
+    const shift = d => () => {
+      const en = Lyrics.get(piece.id);
+      if (en.tap) Object.keys(en.tap).forEach(k => { en.tap[k] += d; }); else en.off = (en.off || 0) + d;
+      if (Lyrics.timed(en, { bpm: orig(), bpb })[0].b < -0.01) { if (en.tap) Object.keys(en.tap).forEach(k => { en.tap[k] -= d; }); else en.off -= d; return; }
+      Lyrics.set(piece.id, en); redo();
+    };
+    on('[data-a="off-"]', shift(-bpb)); on('[data-a="off+"]', shift(bpb));
+    on('[data-a="untap"]', () => { const en = Lyrics.get(piece.id); delete en.tap; delete en.off; Lyrics.set(piece.id, en); redo(); });
+    on('[data-a="est"]', () => {
+      const v = Lyrics.tempoFrom(data.total, Lyrics.get(piece.id).dur), same = !T().bpm || T().bpm === orig();
+      if (editable) setPiece('bpm', v);
+      if (same) T().bpm = v;
+      Store.save(); redo(); updTempo();
+      const b = $('#sBpm'); if (b) b.value = orig();
+    });
+    on('[data-a="tapgo"]', startTapping);
+  }
+  /* Zeilen antippen: Die App spielt die Tab vor (bei kurzen Mustern in Schleife), du tippst bei jeder Zeile mit */
+  function startTapping() {
+    stop();
+    if (sel) sel = null;
+    const mode = P.mode;
+    tapping = { mode };
+    P.mode = 'listen';
+    renderPlayer();
+    const box = $('#kar');
+    box.className = '';
+    tapping.ui = Lyrics.tapper(box, Lyrics.get(piece.id), {
+      beat: () => (running && songPos >= -0.2 ? songPos : null),
+      done: t => {
+        tapping = null; P.mode = mode;
+        stop();
+        if (t) { const en = Lyrics.get(piece.id); en.tap = t; delete en.off; Lyrics.set(piece.id, en); UI.toast('Text angepasst'); }
+        loadLines(); if (lyrCard) lyrCard.render(); renderPlayer();
+      },
+    });
+    begin();
   }
 
   // Ablauf: ein Feld pro Takt, kleine Lücke zwischen wiederkehrenden Teilen und ihren Wiederholungen
@@ -284,6 +393,13 @@ Views.pickingPlay = function (el, [id], ctx) {
   function renderPlayer() {
     const S = cur();
     $('#lane').innerHTML = laneHtml(S);
+    $('#lane').style.height = laneH() + 'px';
+    if (!tapping) {
+      const k = $('#kar'), on = singing();
+      k.className = on ? '' : 'hidden'; k.innerHTML = '';
+      tick = on ? Lyrics.ticker(k, lines, bpb) : null;
+      rib = on ? Lyrics.ribbon($('#ltrack'), lines, PX) : null;
+    } else { tick = null; rib = null; }
     $('#selBox').innerHTML = sel ? `<div class="selbar"><div class="grow"><b>Übung: ${esc(sel.title)}</b><div class="small muted">${esc(sel.sub || '')}${sel.sub ? ' · ' : ''}in Schleife</div></div>
       <button class="btn small ghost nowrap" id="selX">✕ Ganzes Stück</button></div>` : '';
     $('#selTab').innerHTML = sel && S.total <= 2 * bpb + 0.01 ? `<pre class="tabblock minitab">${esc(Patterns.miniTab(S.events, 0, S.total, Math.min(stepB, ...S.events.map(e => e.dur).filter(d => d > 1e-6))))}</pre>` : '';
@@ -307,9 +423,13 @@ Views.pickingPlay = function (el, [id], ctx) {
     if (!g) return;
     g.innerHTML = starting ? 'Moment …' : running ? `${ICON.pause} Stopp` : `${ICON.play} ${P.mode === 'listen' ? 'Abspielen' : 'Start'}`;
   }
-  function place(pos) {
+  // pos = Schlag in der Tab, song = Schlag im ganzen Lied (läuft in der Schleife weiter)
+  function place(pos, song = pos) {
     const tr = $('#track');
+    songPos = song;
     if (tr) tr.style.transform = `translateX(${headX - pos * PX}px)`;
+    if (rib) { $('#ltrack').style.transform = `translateX(${headX - song * PX}px)`; rib.update(song); }
+    if (tick) tick.update(song);
   }
   function showBar(j, S) {
     const absBar = S.barNo0 + j;
@@ -377,7 +497,7 @@ Views.pickingPlay = function (el, [id], ctx) {
     const sb = $('#sBpm');
     if (sb) {
       // Übungstempo bleibt, nur der Bezug (100 %) ändert sich
-      sb.onchange = () => { const v = Math.max(20, Math.min(320, Math.round(+sb.value || orig()))); sb.value = v; setPiece('bpm', v); updTempo(); };
+      sb.onchange = () => { const v = Math.max(20, Math.min(320, Math.round(+sb.value || orig()))); sb.value = v; setPiece('bpm', v); updTempo(); if (lines.length) { stop(); loadLines(); if (lyrCard) lyrCard.render(); renderPlayer(); } };
       $('#sStep').onchange = e => { stop(); setPiece('step', +e.target.value); sel = null; prepare(); layout(); };
       $('#sBpb').onchange = e => { stop(); setPiece('bpb', +e.target.value); sel = null; prepare(); layout(); };
     }
@@ -386,7 +506,7 @@ Views.pickingPlay = function (el, [id], ctx) {
     el.querySelectorAll('[data-strum]').forEach(b => b.onclick = () => { const c = getChord(b.dataset.strum); if (c) AudioEngine.strum(c.frets.map((fr, i) => fr < 0 ? null : Music.OPEN_STRINGS[i] + fr).filter(m => m !== null)); });
     bindEx();
     const del = $('#del');
-    if (del) { let armed = false; del.onclick = () => { if (!armed) { armed = true; del.textContent = 'Wirklich löschen? Nochmal tippen'; return; } Store.s.myTabs = Store.s.myTabs.filter(t => t.id !== piece.id); Store.save(); location.hash = '#/picking'; }; }
+    if (del) { let armed = false; del.onclick = () => { if (!armed) { armed = true; del.textContent = 'Wirklich löschen? Nochmal tippen'; return; } Store.s.myTabs = Store.s.myTabs.filter(t => t.id !== piece.id); delete Store.s.lyrics[piece.id]; Store.save(); location.hash = '#/picking'; }; }
   }
   function bindEx() {
     el.querySelectorAll('.exrow').forEach(b => b.onclick = () => select(ana.ex.find(x => x.key === b.dataset.ex)));
@@ -519,9 +639,14 @@ Views.pickingPlay = function (el, [id], ctx) {
         finishRun(S); return;
       }
       const p = loop && g >= 0 ? Math.floor(g / total) : 0;
-      if (p > pass) { endPass(pass, S); pass = p; next = 0; cp = 0; newPass(S); }
+      if (p > pass) {
+        endPass(pass, S);
+        // Ganzes Lied gesungen: am Ende des Durchgangs aufhören (außer die Schleife ist von Hand eingeschaltet)
+        if (!P.loop && !S.loop && !tapping && singLoop() && p * total >= textEnd()) { songDone(); return; }
+        pass = p; next = 0; cp = 0; newPass(S);
+      }
       const pos = g - pass * total;
-      place(pos);
+      place(pos, g);
       if (P.mode === 'listen' || P.sound) {
         for (let guard = 0; guard < 400; guard++) {
           if (si >= evs.length) { if (!loop) break; sp++; si = 0; }
@@ -580,19 +705,28 @@ Views.pickingPlay = function (el, [id], ctx) {
       } else {
         pos += dt * bpm / 60;
         if (pos > total + 0.3) {
-          if (loop) { endPass(pass++, S); pos = -0.3; i = 0; newPass(S); waitSince = performance.now(); }
+          if (loop) {
+            endPass(pass++, S);
+            if (!P.loop && !S.loop && singLoop() && pass * total >= textEnd()) { songDone(); return; }
+            pos = -0.3; i = 0; newPass(S); waitSince = performance.now();
+          }
           else { finishRun(S); return; }
         }
       }
-      place(pos);
+      place(pos, pos + pass * total);
     })();
+  }
+  function songDone() {
+    stop();
+    if (P.mode !== 'listen') { T().plays = (T().plays || 0) + 1; Store.addXp(10); }
+    UI.toast(P.mode === 'listen' ? 'Lied zu Ende' : 'Ganzes Lied gespielt! +10 XP', 3000);
   }
 
   prepare();
   layout();
   const onResize = () => { const l = $('#lane'); if (l) headX = l.clientWidth * 0.25; };
   window.addEventListener('resize', onResize);
-  return () => { stop(); window.removeEventListener('resize', onResize); };
+  return () => { stop(); if (lyrCard) lyrCard.stop(); window.removeEventListener('resize', onResize); };
 };
 
 Views.pickingNew = function (el) {
@@ -605,7 +739,10 @@ A|---------------|---------------|
 E|---------------|-3-------3-----|`;
   el.innerHTML = `
     <div class="lesson">Füge eine <b>Text-Tab</b> ein (6 Linien mit Zahlen, z. B. von Ultimate Guitar). Die App liest die Töne aus und berechnet den Rhythmus aus den Abständen. Wie lang ein Schritt ist, erkennt sie an den Taktstrichen (16 Schritte im Takt = Sechzehntel). Das Tempo kannst du später beim Üben frei einstellen.</div>
-    <label class="small muted">Titel</label><input class="inp" id="tTitle" placeholder="z. B. Mein Zupfmuster">
+    <div class="row" style="gap:12px">
+      <div class="grow"><label class="small muted">Titel</label><input class="inp" id="tTitle" placeholder="z. B. Mein Zupfmuster"></div>
+      <div class="grow"><label class="small muted">Interpret</label><input class="inp" id="tArtist" placeholder="für den Songtext"></div>
+    </div>
     <textarea class="inp" id="tText" rows="10" placeholder="${esc(EX)}" style="font-family:ui-monospace,Menlo,monospace;font-size:13px;white-space:pre;overflow-x:auto"></textarea>
     <div class="row wrap" style="margin:-4px 0 12px;gap:8px"><button class="btn small ghost" id="tPaste">Aus Zwischenablage einfügen</button><button class="btn small ghost danger hidden" id="tClear">Alles löschen</button><button class="btn small ghost hidden" id="tUndo">Rückgängig</button></div>
     <div class="row" style="gap:12px">
@@ -614,9 +751,21 @@ E|---------------|-3-------3-----|`;
     </div>
     <label class="small muted">Ein Schritt ist</label><select class="inp" id="tStep">${stepOptions(0.5)}</select>
     <div id="tPrev"></div>
+    <div class="card" id="tLyr"></div>
     <button class="btn primary block" id="tSave">Speichern & üben</button>`;
   const $ = q => el.querySelector(q);
   let stepTouched = false, bpmTouched = false, undo = '';
+  /* Songtext zu Titel und Interpret, läuft später unter der Tab mit */
+  let lyr = null, lyrFor = '';
+  const lyrCard = Lyrics.card($('#tLyr'), {
+    get: () => lyr, set: en => { lyr = en; }, del: () => { lyr = null; }, title: () => $('#tTitle').value, artist: () => $('#tArtist').value, onChange: () => {},
+    intro: 'Zum Mitsingen: Trag oben Titel und Interpret ein, dann holt die App den Text aus einer freien Online-Datenbank. Er bleibt nur auf deinem Gerät.',
+  });
+  $('#tTitle').onchange = $('#tArtist').onchange = () => {
+    const k = Lyrics.key(Lyrics.cleanTitle($('#tTitle').value)) + '|' + Lyrics.key($('#tArtist').value);
+    if (k === lyrFor || !Lyrics.autoOn() || !$('#tTitle').value.trim() || !Lyrics.realArtist($('#tArtist').value) || (lyr && lyr.src === 'own')) return;
+    lyrFor = k; lyr = null; lyrCard.search();
+  };
   function prev() {
     const txt = $('#tText').value, bpb = +$('#tBpb').value;
     $('#tClear').classList.toggle('hidden', !txt);
@@ -627,8 +776,11 @@ E|---------------|-3-------3-----|`;
     if (g && !stepTouched) $('#tStep').value = String(g.step);
     const r = Tabs.parseAscii(txt, +$('#tStep').value);
     const nb = r.events.length ? Tabs.barBounds(r, bpb).length : 0;
+    // Steht der Text schon in der Tab, braucht es keinen aus dem Netz
+    const inline = r.events.length ? Lyrics.inTab(txt, r) : null;
+    $('#tLyr').classList.toggle('hidden', !!inline);
     $('#tPrev').innerHTML = r.events.length
-      ? `<p class="small muted">${r.events.length} Töne erkannt · ${nb} Takte${g ? ` · ${g.perBar} Schritte pro Takt, also ${stepWord(g.step)}` : ''}</p>`
+      ? `<p class="small muted">${r.events.length} Töne erkannt · ${nb} Takte${g ? ` · ${g.perBar} Schritte pro Takt, also ${stepWord(g.step)}` : ''}${inline ? ` · Liedtext erkannt (${inline.length} Zeilen), er läuft beim Spielen mit` : ''}</p>`
       : (txt.trim() ? '<p class="small" style="color:var(--warn)">Noch keine Tab erkannt. Es braucht 6 Zeilen mit „|“ und „-“.</p>' : '');
     if (mixed) {
       $('#tPrev').innerHTML += `<div class="card hintcard"><b>Hier stehen auch Akkorde und Text</b><p class="small" style="margin:6px 0 10px">Als Lied gespeichert, laufen Tab-Teile und Akkorde beim Mitspielen zusammen. Hier würde nur die Tab übernommen.</p><button class="btn small primary" id="tSong">Als ganzes Lied übernehmen</button></div>`;
@@ -648,10 +800,13 @@ E|---------------|-3-------3-----|`;
   $('#tSave').onclick = () => {
     const r = prev();
     if (!r.events.length) { UI.toast('Keine Tab erkannt'); return; }
-    const t = { id: 'tab-' + Date.now().toString(36), custom: true, title: $('#tTitle').value.trim() || 'Meine Tab', artist: 'Eigene Tab', level: 2,
+    const t = { id: 'tab-' + Date.now().toString(36), custom: true, title: $('#tTitle').value.trim() || 'Meine Tab', artist: $('#tArtist').value.trim() || 'Eigene Tab', level: 2,
       bpm: Math.max(20, Math.min(320, +$('#tBpm').value || 90)), bpb: +$('#tBpb').value, step: +$('#tStep').value, ascii: $('#tText').value, color: '#7a5c8c' };
     Store.s.myTabs = Store.s.myTabs || [];
-    Store.s.myTabs.unshift(t); Store.save();
+    Store.s.myTabs.unshift(t);
+    if (lyr && !Lyrics.inTab(t.ascii, r)) Store.s.lyrics[t.id] = lyr;
+    Store.save();
     location.hash = '#/picking/' + t.id;
   };
+  return () => lyrCard.stop();
 };

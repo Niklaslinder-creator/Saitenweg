@@ -176,9 +176,15 @@ Views.settings = function (el) {
       <div class="setting" style="display:block"><div class="row"><b class="grow">Kammerton A</b><span id="a4V">${s.a4} Hz</span></div>
         <input type="range" id="sA4" min="430" max="450" step="1" value="${s.a4}" style="margin-top:12px"></div>
     </div>
+    <h2>Songtexte</h2>
+    <div class="card" id="lyrSet">
+      <div class="setting"><div><b>Automatisch laden</b><div class="small muted">Fehlt einem Lied oder einer Tab der Text, sucht die App ihn bei der freien Datenbank LRCLIB (lrclib.net). Übertragen werden nur Titel und Interpret.</div></div>
+        <label class="switch"><input type="checkbox" id="sLyr" ${s.autoLyrics !== false ? 'checked' : ''}><i></i></label></div>
+      <div id="lyrAll"></div>
+    </div>
     <h2>Deine Daten</h2>
     <div class="card">
-      <p class="small muted" style="margin-top:0">Alles bleibt auf diesem Gerät gespeichert. Es gibt kein Konto und keine Verbindung zu einem Server. Zum Umziehen auf ein anderes Gerät kannst du eine Sicherung exportieren.</p>
+      <p class="small muted" style="margin-top:0">Alles bleibt auf diesem Gerät gespeichert, es gibt kein Konto. Ins Internet geht nur die Suche nach Songtexten (Titel und Interpret) und ein Video, wenn du es öffnest. Zum Umziehen auf ein anderes Gerät kannst du eine Sicherung exportieren.</p>
       <div class="row wrap">
         <button class="btn small" id="exp">Sicherung exportieren</button>
         <label class="btn small" style="cursor:pointer">Sicherung importieren<input type="file" id="imp" accept="application/json" hidden></label>
@@ -186,7 +192,7 @@ Views.settings = function (el) {
       </div>
     </div>
     <button class="btn ghost block small" id="intro">Einführung nochmal ansehen</button>
-    <p class="small muted center">Saitenweg · Version 2.6</p>
+    <p class="small muted center">Saitenweg · Version 2.9</p>
   `;
   const $ = id => el.querySelector(id);
   $('#sGerman').onchange = e => { s.german = e.target.checked; Music.setGerman(s.german); Store.save(); };
@@ -194,6 +200,24 @@ Views.settings = function (el) {
     s.theme = b.dataset.t; Store.save(); applyTheme();
     el.querySelectorAll('#sTheme button').forEach(x => x.classList.toggle('on', x === b));
   });
+  $('#sLyr').onchange = e => { s.autoLyrics = e.target.checked; Store.save(); };
+  /* Alle fehlenden Texte auf einmal laden, damit sie auch ohne Empfang da sind */
+  let loading = false, gone = false;
+  function lyrAll(msg) {
+    const n = Lyrics.missing().length, have = Object.values(Store.s.lyrics || {}).filter(x => x.l).length;
+    $('#lyrAll').innerHTML = loading ? `<div class="small muted" id="lyrMsg" style="margin:12px 0 8px">${UI.esc(msg || 'Lade …')}</div><div class="meter"><i id="lyrBar" style="width:2%"></i></div><button class="btn small ghost" id="lyrStop" style="margin-top:10px">Anhalten</button>`
+      : `<p class="small muted" style="margin:12px 0 10px">${msg ? UI.esc(msg) + ' ' : ''}${have ? `${have} Text${have > 1 ? 'e' : ''} auf diesem Gerät gespeichert.` : 'Noch keine Texte gespeichert.'}${n ? ` ${n} Lied${n > 1 ? 'ern' : ''} fehlt der Text noch.` : ''}</p>
+        ${n ? '<button class="btn small" id="lyrGo">Alle Texte jetzt laden</button><div class="small muted" style="margin-top:8px">Dann kannst du auch ohne Empfang mitsingen, z. B. am Lagerfeuer.</div>' : ''}`;
+    const go = $('#lyrGo'), st = $('#lyrStop');
+    if (st) st.onclick = () => { loading = false; };
+    if (go) go.onclick = async () => {
+      loading = true; lyrAll();
+      const r = await Lyrics.loadAll((i, k, song) => { if (gone) return; $('#lyrMsg').textContent = `${i + 1} von ${k}: ${song.title}`; $('#lyrBar').style.width = Math.round(100 * (i + 1) / k) + '%'; }, () => !loading || gone);
+      loading = false;
+      if (!gone) lyrAll(r.state ? (r.state === 'offline' ? 'Keine Internetverbindung.' : 'Die Textdatenbank antwortet gerade nicht.') : `${r.ok} geladen${r.n > r.ok ? `, ${r.n - r.ok} nicht gefunden` : ''}.`);
+    };
+  }
+  lyrAll();
   $('#sLefty').onchange = e => { s.lefty = e.target.checked; Store.save(); };
   $('#sClick').onchange = e => { s.clickSound = e.target.checked; Store.save(); };
   $('#sGoal').oninput = e => { s.dailyGoal = +e.target.value; $('#goalV').textContent = s.dailyGoal + ' XP'; Store.save(); };
@@ -217,4 +241,5 @@ Views.settings = function (el) {
     if (!armed) { armed = true; e.target.textContent = 'Wirklich? Nochmal tippen'; setTimeout(() => { armed = false; e.target.textContent = 'Fortschritt zurücksetzen'; }, 3000); return; }
     Store.reset(); Music.setGerman(true); UI.toast('Zurückgesetzt'); location.hash = '#/';
   };
+  return () => { gone = true; };
 };
