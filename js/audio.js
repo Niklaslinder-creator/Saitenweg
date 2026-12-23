@@ -457,8 +457,8 @@ window.AudioEngine = (function () {
 
   /* Präziser Taktgeber mit Unterteilung.
      onSchedule(tick, time) wird vorab aufgerufen (für Klänge), onBeat(tick, time) genau im Moment (für die Anzeige).
-     Ein "tick" ist eine Unterteilung (subdiv pro Schlag, z. B. 2 = Achtel). */
-  function createClock({ bpm, beatsPerBar = 4, subdiv = 1, onBeat, onSchedule, clicks = true }) {
+     Ein "tick" ist eine Unterteilung (subdiv pro Schlag, z. B. 2 = Achtel). clickEvery = 2: Klick nur auf jeden zweiten Schlag. */
+  function createClock({ bpm, beatsPerBar = 4, subdiv = 1, onBeat, onSchedule, clicks = true, clickEvery = 1 }) {
     const c = ensure();   // fest an diesen Kontext gebunden (wird er neu aufgebaut, bleibt die Uhr stehen und der Player startet neu)
     let next = c.currentTime + 0.12, tick = 0, timer = null, running = false;
     const startTime = next;
@@ -466,7 +466,7 @@ window.AudioEngine = (function () {
       if (window.Wake) Wake.touch();
       while (next < c.currentTime + 0.12) {
         const k = tick, t = next;
-        if (clicks && k % subdiv === 0) click(t, (k / subdiv) % beatsPerBar === 0);
+        if (clicks && k % (subdiv * clickEvery) === 0) click(t, (k / subdiv) % beatsPerBar === 0);
         if (onSchedule) onSchedule(k, t);
         const delay = Math.max(0, (t - c.currentTime) * 1000);
         setTimeout(() => { if (running && onBeat) onBeat(k, t); }, delay);
