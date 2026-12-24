@@ -1,5 +1,8 @@
 window.Views = window.Views || {};
 
+/* Steht unten auf der Startseite und in den Einstellungen. Bei jeder Veröffentlichung erhöhen, dazu CACHE in sw.js. */
+const APP_VERSION = '2.12';
+
 Views.home = function (el) {
   const { ICON, esc } = UI;
   const s = Store.s;
@@ -65,6 +68,7 @@ Views.home = function (el) {
       <div class="ic" style="color:var(--muted);background:var(--card2)">${ICON.gear}</div>
       <div class="meta"><b>Einstellungen</b><span>Notennamen, Tagesziel, Mikrofon, Daten sichern</span></div>
     </a>
+    <p class="small muted center" style="margin-top:14px">Version ${APP_VERSION}</p>
   `;
   Backup.bind(el);
 };
@@ -204,7 +208,7 @@ Views.settings = function (el) {
       </div>
     </div>
     <button class="btn ghost block small" id="intro">Einführung nochmal ansehen</button>
-    <p class="small muted center">Saitenweg · Version 2.11</p>
+    <p class="small muted center">Saitenweg · Version ${APP_VERSION}</p>
   `;
   const $ = id => el.querySelector(id);
   $('#sGerman').onchange = e => { s.german = e.target.checked; Music.setGerman(s.german); Store.save(); };
