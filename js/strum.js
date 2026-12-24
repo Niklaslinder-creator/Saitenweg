@@ -1,6 +1,6 @@
 /* Anschlagmuster (Strumming Patterns).
    Ein Muster ist ein Raster pro Takt: Länge = Schläge × Unterteilung (2 = Achtel, 3 = Triolen, 4 = Sechzehntel).
-   Mehrere Takte trennt „|“, z. B. 'D-D-D-DU|DUDUD-DU'. Sie laufen ab dem Anfang jedes Liedteils der Reihe nach.
+   Mehrere Takte trennt „|“, z. B. 'D-D-D-DU|DUDUD-DU'. Wie sie sich auf die Akkorde verteilen, steht bei track().
    D = Abschlag, U = Aufschlag, x = abgedämpft (Chuck), B = Basston, b = Wechselbass, - = Pause (Hand schwingt weiter). */
 window.Strum = (function () {
   const PATTERNS = [
@@ -113,12 +113,12 @@ window.Strum = (function () {
 
   /* Muster zeichnen, mehrere Takte untereinander. active = laufendes Feld, durchgezählt über alle Takte */
   function html(pat, active = -1) {
-    const sub = subOf(pat), counts = [];
+    const sub = pat.sub || subOf(pat), counts = [];
     for (let b = 0; b < pat.bpb; b++) SUB_COUNT[sub].forEach((c, k) => counts.push(k === 0 ? String(b + 1) : c));
     const cls = c => c === '-' ? 'rest' : c === 'U' ? 'up' : c === 'x' || c === 'X' ? 'mute' : c === 'B' || c === 'b' ? 'bass' : 'down';
     let i = -1;
     const rows = barsOf(pat.p).map(p => `<div class="strum ${sub >= 4 ? 'dense' : ''}">${p.split('').map((c, k) => (i++, `<div class="sc ${cls(c)} ${i === active ? 'on' : ''} ${sub > 1 && k % sub === 0 ? 'beat' : ''}" data-i="${i}">
-      <span class="g">${GLYPH[c] || ''}</span><span class="n">${counts[k] || ''}</span></div>`)).join('')}</div>`);
+      <span class="g">${GLYPH[c] || ''}</span><span class="n">${counts[k] || ''}</span></div>`)).join('')}${'<i></i>'.repeat(pat.pad || 0)}</div>`);
     return rows.length > 1 ? `<div class="strumbars">${rows.join('')}</div>` : rows[0];
   }
 
@@ -160,77 +160,84 @@ window.Strum = (function () {
   }
 
   /* ---------- Muster auf ein Lied legen ----------
-     events = Zeitleiste (Sheet.timeline). Ergebnis: ein Eintrag pro Takt {start, len, sub, p, sec}, p = was wirklich gespielt wird.
-     - Jeder Liedteil beginnt mit dem ersten Takt des Musters.
-     - Jeder Akkord bekommt an seinem Anfang einen Schlag: Fällt ein Wechsel mitten im Takt auf eine Pause des Musters,
-       beginnt das Muster dort neu. Aus D-DU-UDU wird bei zwei Akkorden im Takt also D-DU D-DU, nicht D-DU -UDU.
-       Muster, die absichtlich neben dem Schlag liegen (Reggae), bleiben wie sie sind.
-     - push: Der Akkord kommt in der Aufnahme schon auf dem Aufschlag davor. early = Felder, die den nächsten Akkord spielen. */
+     Regel (für jedes Lied, auch selbst eingefügte): Eine Zeile Muster gehört immer zu genau EINEM Akkord.
+     Jeder Akkord fängt auf der 1 mit seinem eigenen Muster an, nie wechselt der Akkord mitten in einer Zeile.
+     events = Zeitleiste (Sheet.timeline), patFor(Teil, Akkord) = Muster dieses Akkords (partFor).
+     Ergebnis: Zeilen {start, len, sub, p, chord, n, sec, tab}, p = was gespielt wird, n = wievielte Zeile des Akkords.
+     - Ein Akkord über mehrere Takte bekommt mehrere Zeilen. Mehrtaktige Muster laufen dabei weiter und beginnen
+       beim nächsten Akkord von vorn.
+     - cyc: Muster einer Aufnahme, das über mehrere Akkorde läuft (Wonderwall): jeder Akkord bekommt den Takt, der in der
+       Aufnahme auf ihn fällt. Auch dort steht am Anfang jedes Akkords ein Schlag.
+     - Kurze Akkorde (halber Takt) bekommen eine kurze Zeile mit dem Anfang des Musters. */
   function track(events, patFor, bpb) {
-    const out = [], eps = 1e-6;
-    for (let i = 0; i < events.length;) {
-      const e = events[i];
-      let j = i + 1;
-      while (j < events.length && events[j].si === e.si && !!events[j].tab === !!e.tab) j++;
-      const last = events[j - 1], end = last.start + last.beats;
-      const pat = patFor(e.sec), bars = barsOf(pat.p), sub = subOf(pat);
-      for (let n = 0, at = e.start; at < end - eps; n++, at += bpb) {
-        const len = Math.min(bpb, end - at), p = bars[n % bars.length], news = [];
-        for (let k = i; !e.tab && k < j; k++) {
-          const x = events[k];
-          if (x.start < at - eps || x.start >= at + bpb - eps || (k > i && events[k - 1].chord === x.chord)) continue;
-          news.push({ c: Math.round((x.start - at) * sub), n: Math.max(1, Math.round(x.beats * sub)) });
-        }
-        const bar = { start: at, len, sub, sec: e.sec, tab: !!e.tab, bars: bars.length, early: [] }, prev = n ? out[out.length - 1] : null;
-        const late = pat.push ? news.filter(x => p[x.c] === '-') : [];
-        late.forEach(x => {
-          if (x.c ? p[x.c - 1] !== '-' : prev && prev.p.slice(-1) !== '-') { (x.c ? bar : prev).early.push(x.c ? x.c - 1 : prev.p.length - 1); news.splice(news.indexOf(x), 1); }
-        });
-        bar.p = fit(p, bars[0], news);
-        out.push(bar);
+    const out = [], eps = 1e-6, bars = events.map(e => e.tab ? 0 : Math.ceil(e.beats / bpb - eps));
+    let from = 0;   // Anfang des Liedteils
+    events.forEach((e, i) => {
+      if (i && (events[i - 1].si !== e.si || !!events[i - 1].tab !== !!e.tab)) from = e.start;
+      const pat = patFor(e.sec, e.chord), rows = barsOf(pat.p), sub = subOf(pat), end = e.start + e.beats;
+      // Ein Muster, das länger ist als jeder Akkord des Teils, käme sonst nie bis zum Ende: dann läuft es über die Akkorde weiter
+      const cyc = !e.tab && !pat.own && (pat.cyc || (rows.length > 1 && events.every((x, k) => x.si !== e.si || bars[k] < rows.length)));
+      for (let n = 0, at = e.start; at < end - eps; n++) {
+        const inBar = cyc ? ((at - from) % bpb + eps) % bpb - eps : 0, len = Math.min(bpb - inBar, end - at);
+        const full = rows[(cyc ? Math.floor((at - from) / bpb + eps) : n) % rows.length], c0 = Math.round(inBar * sub);
+        let p = full.slice(c0, c0 + Math.max(1, Math.round(len * sub)));
+        if (!n && rows[0][0] !== '-') p = p[0] === '-' ? rows[0].slice(0, p.length) : p.replace(/^b/, 'B');   // neuer Akkord: Schlag auf die 1, Basston = Grundton
+        out.push({ start: at, len, sub, p, chord: e.chord, n, ev: i, sec: e.sec, tab: !!e.tab });
+        at += len;
       }
-      i = j;
-    }
+    });
     return out;
   }
-  function fit(p, first, chords) {
-    const c = p.split('');
-    if (first[0] === '-') return p;
-    chords.forEach(ch => {
-      if (ch.c >= c.length) return;
-      if (c[ch.c] === 'b') c[ch.c] = 'B';        // neuer Akkord: zuerst sein Grundton
-      if (c[ch.c] !== '-') return;
-      if (!ch.c) { c[0] = first[0]; return; }
-      for (let k = 0; k < ch.n && ch.c + k < c.length; k++) c[ch.c + k] = first[k % first.length];
-    });
-    return c.join('');
-  }
-  /* Takt und Feld zu einem Schlag. i ist nur ganzzahlig, wenn dort ein Feld beginnt. */
-  function barAt(trk, sb) {
+  /* Zeile und Feld zu einem Schlag. i ist nur ganzzahlig, wenn dort ein Feld beginnt. */
+  function rowAt(trk, sb) {
     let a = 0, b = trk.length - 1;
     while (a < b) { const m = (a + b + 1) >> 1; if (trk[m].start <= sb + 1e-6) a = m; else b = m - 1; }
-    const bar = trk[a], x = (sb - bar.start) * bar.sub, i = Math.round(x);
-    return { bar, k: a, i: Math.abs(x - i) < 1e-4 ? i : -1, cell: Math.floor(x + 1e-4) };
+    const row = trk[a], x = (sb - row.start) * row.sub, i = Math.round(x);
+    return { row, k: a, i: Math.abs(x - i) < 1e-4 ? i : -1, cell: Math.floor(x + 1e-4), beat: Math.floor(sb - row.start + 1e-6) };
   }
-  /* Akkord, den Feld i spielt: meist der laufende, beim vorgezogenen Schlag schon der nächste */
-  function chordAt(events, e, bar, i) { return ((bar.early.includes(i) && events[events.indexOf(e) + 1]) || e).chord; }
   /* Gemeinsames Raster aller Muster eines Liedes: Ticks pro Schlag */
   function ticks(opt, bpb) {
     const gcd = (a, b) => b ? gcd(b, a % b) : a;
-    return opt.parts.map(pt => subOf({ p: pt.p, bpb })).reduce((a, b) => a * b / gcd(a, b), 1);
+    return opt.parts.map(pt => pt.p).concat(Object.values(opt.chords || {})).map(p => subOf({ p, bpb })).reduce((a, b) => a * b / gcd(a, b), 1);
   }
-  /* Anzeige beim Mitspielen: der laufende Takt, bei mehrtaktigen Mustern dazu blass der nächste */
-  function barHtml(trk, k, bpb) {
-    const cur = trk[k], nx = trk[k + 1], multi = cur.bars > 1 || (nx && nx.bars > 1);
-    return html({ p: cur.p, bpb }) + (multi ? `<div class="patnext">${nx && !nx.tab ? html({ p: nx.p, bpb }) : ''}</div>` : '');
+  /* Eine Zeile zeichnen: links der Akkord, daneben sein Muster, gezählt ab 1. Kurze Zeilen bleiben links, Felder überall gleich breit. */
+  function rowHtml(row, bpb, label) {
+    let beats = row.len, sub = row.sub;
+    if (sub === 4 && beats * 2 <= bpb) { beats *= 2; sub = 2; }   // halber Takt mit Sechzehnteln: als vier Schläge mit „und“ zählen
+    const pad = Math.max(0, Math.round((bpb - beats) * sub));
+    return `<div class="patrow"><b class="patch">${label === undefined ? Music.displayChord(row.chord || '') : label}</b>${html({ p: row.p, bpb: beats, sub, pad })}</div>`;
+  }
+  /* Anzeige beim Mitspielen: der laufende Akkord mit seinem Muster, darunter blass die nächste Zeile */
+  function nowHtml(trk, k, bpb) {
+    const nx = trk[k + 1];
+    return `<div class="patnow">${rowHtml(trk[k], bpb, trk[k].tab ? '' : undefined)}</div><div class="patnext">${nx && !nx.tab ? rowHtml(nx, bpb) : ''}</div>`;
+  }
+  /* Übersicht für die Liedseite: welche Akkorde welches Muster haben.
+     [{rows: [Zeilen], chords: [{c, x}], short}], x = wie oft hintereinander (0 = unterschiedlich) */
+  function groups(trk) {
+    const evs = new Map(), out = new Map();
+    trk.forEach(r => { if (!r.tab) evs.set(r.ev, (evs.get(r.ev) || []).concat(r)); });
+    evs.forEach(rows => {
+      let x = 1, base = rows;
+      for (let n = 1; n < rows.length; n++) if (rows.length % n === 0 && rows.every((r, i) => r.p === rows[i % n].p)) { base = rows.slice(0, n); x = rows.length / n; break; }
+      // Gleiches Muster, nur länger gehalten: zusammenfassen
+      const key = base.map(r => r.p).join('|'), g = out.get(key) || out.set(key, { rows: base, chords: [] }).get(key);
+      const c = g.chords.find(y => y.c === rows[0].chord);
+      if (!c) g.chords.push({ c: rows[0].chord, x, n: 1 }); else { c.n++; if (c.x !== x) c.x = 0; }
+    });
+    // Beginnt ein Akkord mitten im Takt und klingt weiter, ist das kein eigenes Muster: nur zeigen, wenn er sonst fehlen würde
+    const all = [...out.values()], odd = g => g.rows.length > 1 && g.rows[0].len < g.rows[1].len;
+    return all.filter(g => !odd(g) || g.chords.some(c => !all.some(h => !odd(h) && h.chords.some(x => x.c === c.c))));
   }
 
   /* ---------- Rhythmus-Varianten eines Liedes ----------
-     Lied-Daten: rhythms: [{ label, p, desc, parts: { Refrain: '…' } }, …]. Die erste ist das Original. */
+     Lied-Daten: rhythms: [{ label, p, desc, parts: { Refrain: '…' }, chords: { Am: '…' } }, …]. Die erste ist das Original.
+     p gilt für jeden Akkord, parts für einzelne Liedteile, chords für einzelne Akkorde (Name wie im Lied, geht vor). */
   function optionsFor(song) {
     const bpb = song.bpb || 4;
     let list = (song.rhythms || []).filter(r => valid(r.p, bpb)).map((r, i) => ({
-      key: 'r' + i, label: r.label || (i === 0 ? 'Original' : 'Variante ' + i), desc: r.desc || '', orig: i === 0, src: r.src || '', push: !!r.push,
+      key: 'r' + i, label: r.label || (i === 0 ? 'Original' : 'Variante ' + i), desc: r.desc || '', orig: i === 0, src: r.src || '', cyc: !!r.cyc,
+      chords: Object.fromEntries(Object.entries(r.chords || {}).filter(([, p]) => valid(p, bpb))),
       parts: [{ sec: '', p: r.p }].concat(Object.entries(r.parts || {}).filter(([, p]) => valid(p, bpb)).map(([sec, p]) => ({ sec, p }))),
     }));
     if (!list.length) {
@@ -255,11 +262,12 @@ window.Strum = (function () {
     return list.find(o => o.key === key) || list[0];
   }
   const secKey = n => String(n || '').toLowerCase().replace(/\d+/g, '').replace(/chorus/, 'refrain').replace(/verse|vers\b/, 'strophe').trim();
-  /* Muster für einen Abschnitt (z. B. "Refrain 2" → Teil "Refrain") */
-  function partFor(opt, secName, bpb) {
+  /* Muster für einen Akkord in einem Abschnitt (z. B. "Refrain 2" → Teil "Refrain") */
+  function partFor(opt, secName, bpb, chord) {
     const k = secKey(secName);
     const part = (k && opt.parts.find(x => x.sec && (secKey(x.sec) === k || k.startsWith(secKey(x.sec))))) || opt.parts[0];
-    return { p: part.p, bpb, name: opt.label, sec: part.sec, push: !!opt.push };
+    const own = chord && opt.chords && opt.chords[chord];
+    return { p: own || part.p, bpb, name: opt.label, sec: part.sec, own: !!own, cyc: !!opt.cyc };
   }
 
   /* Muster vorspielen: 1 Takt einzählen (nicht spielen, dabei wird die Mikrofon-Verzögerung gemessen),
@@ -312,5 +320,5 @@ window.Strum = (function () {
     return { stop() { if (!done) { done = true; clock.stop(); cancelAnimationFrame(raf); } } };
   }
 
-  return { PATTERNS, forBpb, get, defaultFor, valid, fromText, arrows, easier, html, play, player, subOf, optionsFor, resolve, partFor, libOption, capture, barsOf, track, barAt, chordAt, ticks, barHtml, clickEvery, countIn };
+  return { PATTERNS, forBpb, get, defaultFor, valid, fromText, arrows, easier, html, play, player, subOf, optionsFor, resolve, partFor, libOption, capture, barsOf, track, rowAt, ticks, rowHtml, nowHtml, groups, clickEvery, countIn };
 })();

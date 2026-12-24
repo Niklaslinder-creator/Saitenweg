@@ -13,7 +13,7 @@ Views.songDrill = function (el, [id], ctx) {
   Lyrics.attach(s, prefs);
   const { events, flat } = songTimeline(s, prefs);
   const rhythm = currentRhythm(s, prefs);
-  const strums = Strum.track(events, sec => Strum.partFor(rhythm, sec, bpb), bpb); // Takt für Takt, was geschlagen wird
+  const strums = songStrums(events, rhythm, bpb); // eine Zeile pro Akkord
   const L = Strum.ticks(rhythm, bpb); // Ticks pro Schlag
   const P = Object.assign({ ramp: true, accomp: prefs.accomp }, JSON.parse(sessionStorage.getItem('drillOpt') || '{}'));
   const saveP = () => sessionStorage.setItem('drillOpt', JSON.stringify(P));
@@ -124,8 +124,8 @@ Views.songDrill = function (el, [id], ctx) {
 
   let shownPat = null, cells = [];
   function showPattern(beat) {
-    const { k, cell } = Strum.barAt(strums, beat), h = Strum.barHtml(strums, k, bpb);
-    if (h !== shownPat || !$('#patMini').firstChild) { shownPat = h; $('#patMini').innerHTML = h; cells = $('#patMini').querySelectorAll('.strum:first-child .sc'); }
+    const { k, cell } = Strum.rowAt(strums, beat), h = Strum.nowHtml(strums, k, bpb);
+    if (h !== shownPat || !$('#patMini').firstChild) { shownPat = h; $('#patMini').innerHTML = h; cells = $('#patMini').querySelectorAll('.patnow .sc'); }
     return cell;
   }
   function showEvent(i) {
@@ -183,14 +183,14 @@ Views.songDrill = function (el, [id], ctx) {
         const p = (k - lead) % N;
         if (p % every === 0) AudioEngine.click(t, (p / L) % bpb === 0);
         if (!P.accomp) return;
-        const e = l[idxAt(p / L)], { bar, i } = Strum.barAt(strums, base + p / L);
-        if (i >= 0) Strum.play(bar.p[i], chordMidis(Strum.chordAt(events, e, bar, i)).map(m => m + capo), t, 0.32, /[Bb]/.test(bar.p));
+        const e = l[idxAt(p / L)], { row, i } = Strum.rowAt(strums, base + p / L);
+        if (i >= 0) Strum.play(row.p[i], chordMidis(e.chord).map(m => m + capo), t, 0.32, /[Bb]/.test(row.p));
       },
       onBeat: k => {
         if (my !== runId) return;
         if (k < lead) { const n = k % L === 0 && ci.label(k / L); if (n) { countEl.textContent = n; countEl.style.display = 'grid'; } }
         else countEl.style.display = 'none';
-        const cell = showPattern(k < lead ? base + (k % (bpb * L)) / L : base + ((k - lead) % N) / L);
+        const cell = showPattern(k < lead ? base + (k % (strums[Strum.rowAt(strums, base).k].len * L)) / L : base + ((k - lead) % N) / L);
         cells.forEach((c, i) => c.classList.toggle('on', i === cell));
       },
     });

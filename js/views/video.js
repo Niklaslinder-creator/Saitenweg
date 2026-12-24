@@ -62,7 +62,7 @@ Views.songVideo = function (el, [id], ctx) {
   const { events, totalBeats, flat } = songTimeline(s, prefs);
   if (!events.length) { el.innerHTML = '<div class="card center"><p>Dieses Lied hat noch keine Akkorde.</p></div>'; return; }
   const parts = Sheet.parts(events), rhythm = currentRhythm(s, prefs);
-  const strums = Strum.track(events, sec => Strum.partFor(rhythm, sec, bpb), bpb);
+  const strums = songStrums(events, rhythm, bpb);
   const $ = q => el.querySelector(q);
 
   // Einsätze gelten für genau dieses Video und diesen Ablauf: gemerkt wird die Nummer des Akkords, nicht der Schlag
@@ -137,11 +137,11 @@ Views.songVideo = function (el, [id], ctx) {
   }
 
   let shownPat = null, cells = [];
-  // Anschlagmuster: laufender Takt und das Feld, bei dem die Hand gerade ist
+  // Anschlagmuster: laufender Akkord und das Feld, bei dem die Hand gerade ist
   function showPattern(b) {
-    const { bar, k, cell } = Strum.barAt(strums, Math.max(0, b)), h = Strum.barHtml(strums, k, bpb);
-    if (h !== shownPat) { shownPat = h; $('#pat').innerHTML = h; cells = $('#pat').querySelectorAll('.strum:first-child .sc'); }
-    cells.forEach((x, i) => x.classList.toggle('on', playing && b >= 0 && !bar.tab && i === cell));
+    const { row, k, cell } = Strum.rowAt(strums, Math.max(0, b)), h = Strum.nowHtml(strums, k, bpb);
+    if (h !== shownPat) { shownPat = h; $('#pat').innerHTML = h; cells = $('#pat').querySelectorAll('.patnow .sc'); }
+    cells.forEach((x, i) => x.classList.toggle('on', playing && b >= 0 && !row.tab && i === cell));
   }
   function show(i) {
     const e = events[i], nx = events[i + 1];

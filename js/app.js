@@ -78,8 +78,17 @@
   if (!Store.s.onboarded && !location.hash.startsWith('#/welcome')) location.replace('#/welcome');
   render();
 
-  // Offline-Fähigkeit (nur wenn über http(s) geöffnet)
+  // Offline-Fähigkeit und Aktualisierung (nur wenn über http(s) geöffnet).
+  // Vom Home-Bildschirm geöffnet lädt das iPhone die Seite oft nicht neu, sondern holt die alte aus dem Speicher.
+  // Darum bei jedem Zurückkehren nach einer neuen Fassung sehen und sie laden, sobald nichts dabei verloren geht.
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const sw = navigator.serviceWorker, old = !!sw.controller;
+    let reg = null, stale = false;
+    const calm = () => !/^#\/songs\/new/.test(location.hash) && !document.querySelector('#ownEdit .pated') && /^#?\/?$|^#\/(songs|practice|theory|picking|path|settings)?$|^#\/songs\/[^/]+$/.test(location.hash) && !document.querySelector('input:focus, textarea:focus');
+    const swap = () => { if (stale && calm()) location.reload(); };
+    sw.register('sw.js', { updateViaCache: 'none' }).then(r => { reg = r; }).catch(() => {});
+    sw.addEventListener('controllerchange', () => { if (old) { stale = true; swap(); } });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && reg) reg.update().catch(() => {}); });
+    window.addEventListener('hashchange', swap);
   }
 })();
