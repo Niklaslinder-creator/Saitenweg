@@ -591,6 +591,9 @@ window.Lyrics = (function () {
     if (!en || !needsText(song)) return null;
     // Angetippt mit anderen „Schlägen pro Akkord“: Zeiten umrechnen
     if (en.tap && en.tapBpc && song.sections && en.tapBpc !== prefs.bpc) en = Object.assign({}, en, { tap: Object.fromEntries(Object.entries(en.tap).map(([i, b]) => [i, b * prefs.bpc / en.tapBpc])) });
+    // Angetippt, bevor das Lied im doppelten Tempo notiert war (seit 2.11): Schläge umrechnen
+    const was = en.tapBpm || song.bpmWas;
+    if (en.tap && was && song.bpm / was > 1.5) en = Object.assign({}, en, { tap: Object.fromEntries(Object.entries(en.tap).map(([i, b]) => [i, b * Math.round(song.bpm / was)])) });
     const bpb = song.bpb || 4;
     try {
       const sections = fit(song, en, { bpm: song.bpm || 90, bpb, tl: songTimeline(song, Object.assign({}, prefs, { tabs: true, v: { capo: song.capo || 0, transpose: 0, simple: false } })) });

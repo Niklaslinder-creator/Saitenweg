@@ -1,7 +1,7 @@
 /* Offline-Cache: die App funktioniert nach dem ersten Öffnen auch ohne Internet.
    Texterkennung, PDF-Leser und Noten-Leser (vendor/, zusammen ca. 8 MB) werden nicht vorab geladen, sondern beim ersten Gebrauch
    (dann landet sie über den fetch-Handler ebenfalls im Cache). */
-const CACHE = 'saitenweg-v13';
+const CACHE = 'saitenweg-v14';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/music.js', 'js/store.js', 'js/audio.js', 'js/ui.js', 'js/data-chords.js', 'js/data-songs.js', 'js/data-rhythms.js', 'js/ocr.js', 'js/path.js', 'js/routine.js', 'js/sheet.js', 'js/strum.js', 'js/tabs.js', 'js/patterns.js', 'js/scales.js', 'js/notation.js', 'js/data-theory.js', 'js/lyrics.js', 'js/spots.js', 'js/repertoire.js', 'js/backup.js', 'js/wake.js',

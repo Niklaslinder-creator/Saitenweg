@@ -72,6 +72,7 @@
   window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
   Music.setGerman(Store.s.settings.german);
   Music.setTuning(Store.s.settings.tuning);
+  if (Rhythms.refresh(Store.s.mySongs)) Store.save();
   window.addEventListener('hashchange', render);
   updateXp();
   if (!Store.s.onboarded && !location.hash.startsWith('#/welcome')) location.replace('#/welcome');

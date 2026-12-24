@@ -204,7 +204,7 @@ Views.settings = function (el) {
       </div>
     </div>
     <button class="btn ghost block small" id="intro">Einführung nochmal ansehen</button>
-    <p class="small muted center">Saitenweg · Version 2.10</p>
+    <p class="small muted center">Saitenweg · Version 2.11</p>
   `;
   const $ = id => el.querySelector(id);
   $('#sGerman').onchange = e => { s.german = e.target.checked; Music.setGerman(s.german); Store.save(); };

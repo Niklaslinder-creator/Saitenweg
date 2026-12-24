@@ -7,7 +7,8 @@ PRACTICE['rhythm'] = function (el, ctx) {
   const q = ctx.query || {};
   const S = Object.assign({ p: 'pop', bpm: 70, bars: 4 }, JSON.parse(sessionStorage.getItem('rhyOpt') || '{}'));
   if (q.p) S.p = q.p;
-  if (q.bpm) S.bpm = Math.max(40, Math.min(160, +q.bpm || 70));
+  const MAX = 220; // schnellstes Tempo, z. B. für Riptide im Original
+  if (q.bpm) S.bpm = Math.max(40, Math.min(MAX, +q.bpm || 70));
   const save = () => sessionStorage.setItem('rhyOpt', JSON.stringify(S));
   const PATS = Strum.PATTERNS.filter(p => p.bpb === 4 || p.bpb === 3);
   // Muster aus einem Lied (über den Link „Mit Mikrofon üben“)
@@ -32,7 +33,7 @@ PRACTICE['rhythm'] = function (el, ctx) {
       </div>
       <div class="card">
         <div class="row"><b class="grow">Tempo</b><span id="rBpmV">${S.bpm} BPM</span></div>
-        <input type="range" id="rBpm" min="40" max="140" step="2" value="${S.bpm}" style="margin:12px 0 6px">
+        <input type="range" id="rBpm" min="40" max="${MAX}" step="2" value="${S.bpm}" style="margin:12px 0 6px">
         <div class="row" style="margin-top:8px"><b class="grow">Takte</b>
           <div class="seg" style="margin:0;width:auto">${[2, 4, 8].map(n => `<button data-b="${n}" class="${S.bars === n ? 'on' : ''}" style="padding:7px 14px">${n}</button>`).join('')}</div></div>
         <div class="row" style="margin-top:10px"><span class="grow small muted">Erst anhören, wie es klingt</span><button class="btn small ghost" id="rHear">${ICON.sound} Anhören</button></div>
@@ -48,15 +49,17 @@ PRACTICE['rhythm'] = function (el, ctx) {
       const btn = e.currentTarget;
       hear = Strum.player({ pattern: pat, bpm: S.bpm, getMidis: () => chordMidis('G'), onStep: i => { const v = el.querySelector('#rPat'); if (v) v.innerHTML = Strum.html(pat, i); } });
       btn.innerHTML = `${ICON.pause} Stopp`;
-      setTimeout(() => { if (hear) { hear.stop(); hear = null; if (btn.isConnected) { btn.innerHTML = `${ICON.sound} Anhören`; el.querySelector('#rPat').innerHTML = Strum.html(pat); } } }, 2 * pat.bpb * 60000 / S.bpm + 200);
+      setTimeout(() => { if (hear) { hear.stop(); hear = null; if (btn.isConnected) { btn.innerHTML = `${ICON.sound} Anhören`; el.querySelector('#rPat').innerHTML = Strum.html(pat); } } }, Math.max(2, Strum.barsOf(pat.p).length) * pat.bpb * 60000 / S.bpm + 200);
     };
     el.querySelector('#rGo').onclick = () => { if (hear) { hear.stop(); hear = null; } UI.micGate(el, 'Damit die App hört, wann du anschlägst.', run); };
   }
 
   function run() {
-    const slots = pat.p.length, bpb = pat.bpb, sub = Strum.subOf(pat), slotDur = 60 / S.bpm / sub;
-    const ciSlots = bpb * sub; // ein Takt Einzählen
-    const total = S.bars * slots;
+    // Felder pro Takt; ein Muster über mehrere Takte läuft immer vollständig durch
+    const patBars = Strum.barsOf(pat.p), cells = patBars.join(''), nBars = Math.ceil(S.bars / patBars.length) * patBars.length;
+    const bpb = pat.bpb, sub = Strum.subOf(pat), slots = bpb * sub, slotDur = 60 / S.bpm / sub;
+    const ci = Strum.countIn(S.bpm, bpb), ciSlots = ci.beats * sub; // Einzählen
+    const total = nBars * slots;
     const clicks = [], expected = [], ciOnsets = [], onsets = [];
     let firstT = 0, endT = 0, cal = null, finished = false, curBar = -1;
 
@@ -65,7 +68,7 @@ PRACTICE['rhythm'] = function (el, ctx) {
       <div class="card" style="padding:18px 12px">
         <div class="count-in" id="rCount" style="position:static;font-size:64px;text-align:center;min-height:80px"></div>
         <div id="rPat">${Strum.html(pat)}</div>
-        <div class="rtl" id="rTl">${pat.p.split('').map((c, i) => `<i class="${c === '-' ? 'rest' : ''}" style="left:${(i + 0.5) / slots * 100}%"></i>`).join('')}</div>
+        <div class="rtl" id="rTl">${patBars[0].split('').map((c, i) => `<i class="${c === '-' ? 'rest' : ''}" style="left:${(i + 0.5) / slots * 100}%"></i>`).join('')}</div>
       </div>
       <p class="small muted center">Punkte auf der Linie zeigen deine Anschläge. Mitte der Striche = genau im Takt.</p>
       <button class="btn ghost block" id="rStop">Abbrechen</button>`;
@@ -78,10 +81,10 @@ PRACTICE['rhythm'] = function (el, ctx) {
       bpm: S.bpm, beatsPerBar: bpb, subdiv: sub, clicks: false,
       onSchedule: (k, t) => {
         if (k > ciSlots + total) return;
-        if (k % sub === 0 && k < ciSlots + total) { AudioEngine.click(t, (k / sub) % bpb === 0, true); clicks.push(t); }
+        if (k % (sub * Strum.clickEvery(S.bpm, bpb)) === 0 && k < ciSlots + total || k % sub === 0 && k < ciSlots && ci.label(k / sub)) { AudioEngine.click(t, (k / sub) % bpb === 0, true); clicks.push(t); }
         if (k === ciSlots) firstT = t;
         if (k >= ciSlots && k < ciSlots + total) {
-          const sl = k - ciSlots, c = pat.p[sl % slots];
+          const sl = k - ciSlots, c = cells[sl % cells.length];
           if (c !== '-') expected.push({ t, sl, c, bar: Math.floor(sl / slots) });
         }
         if (k === ciSlots + total) endT = t;
@@ -89,15 +92,17 @@ PRACTICE['rhythm'] = function (el, ctx) {
       onBeat: k => {
         if (!running) return;
         if (k < ciSlots) {
-          if (k % sub === 0) el.querySelector('#rCount').textContent = k / sub + 1;
+          const n = k % sub === 0 && ci.label(k / sub);
+          if (n) el.querySelector('#rCount').textContent = n;
           return;
         }
         if (k === ciSlots) { el.querySelector('#rCount').textContent = ''; el.querySelector('#rInfo').textContent = 'Jetzt du!'; }
         const sl = k - ciSlots;
         if (sl >= total) return;
         const bar = Math.floor(sl / slots);
-        if (bar !== curBar) { curBar = bar; el.querySelectorAll('#rTl b').forEach(d => d.remove()); el.querySelector('#rBar').textContent = `Takt ${bar + 1} von ${S.bars}`; }
-        el.querySelector('#rPat').innerHTML = Strum.html(pat, sl % slots);
+        if (bar !== curBar) { curBar = bar; el.querySelectorAll('#rTl b').forEach(d => d.remove()); el.querySelector('#rBar').textContent = `Takt ${bar + 1} von ${nBars}`;
+          el.querySelectorAll('#rTl i').forEach((x, i) => x.classList.toggle('rest', patBars[bar % patBars.length][i] === '-')); }
+        el.querySelector('#rPat').innerHTML = Strum.html(pat, sl % cells.length);
       },
     }).start();
 
@@ -166,8 +171,8 @@ PRACTICE['rhythm'] = function (el, ctx) {
       const xp = 4 + Math.round(score / 12);
       Store.addXp(xp);
       const rows = [];
-      for (let b = 0; b < S.bars; b++) {
-        rows.push(`<div class="rres">${pat.p.split('').map((c, i) => {
+      for (let b = 0; b < nBars; b++) {
+        rows.push(`<div class="rres">${patBars[b % patBars.length].split('').map((c, i) => {
           const r = res.find(x => x.e.sl === b * slots + i);
           const cls = c === '-' ? 'rest' : !r || r.dev === null ? 'miss' : r.q === 2 ? 'good' : r.q === 1 ? 'ok' : 'off';
           const tip = r && r.dev !== null ? `${r.dev > 0 ? '+' : ''}${Math.round(r.dev * 1000)} ms` : c === '-' ? '' : 'verpasst';
@@ -190,10 +195,10 @@ PRACTICE['rhythm'] = function (el, ctx) {
           <p class="small muted" style="margin:8px 0 0"><span class="rleg good"></span> genau <span class="rleg ok"></span> knapp <span class="rleg off"></span> ungenau <span class="rleg miss"></span> verpasst${cal ? '' : ' · Mikrofon-Verzögerung geschätzt'}</p>
         </div>
         <div class="row" style="margin-top:12px"><button class="btn primary grow" id="rAgain">Nochmal</button>
-          ${score >= 80 && S.bpm < 140 ? `<button class="btn grow" id="rFaster">Schneller (${Math.min(140, S.bpm + 6)} BPM)</button>` : ''}</div>
+          ${score >= 80 && S.bpm < MAX ? `<button class="btn grow" id="rFaster">Schneller (${Math.min(MAX, S.bpm + 6)} BPM)</button>` : ''}</div>
         <button class="btn ghost block" id="rBack" style="margin-top:8px">Anderes Muster</button>`;
       el.querySelector('#rAgain').onclick = () => run();
-      const f = el.querySelector('#rFaster'); if (f) f.onclick = () => { S.bpm = Math.min(140, S.bpm + 6); save(); run(); };
+      const f = el.querySelector('#rFaster'); if (f) f.onclick = () => { S.bpm = Math.min(MAX, S.bpm + 6); save(); run(); };
       el.querySelector('#rBack').onclick = () => setup();
     }
   }

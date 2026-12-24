@@ -359,6 +359,8 @@ body.welcome-mode main { padding-top: calc(24px + var(--safe-t)); }
 .ocrprog { margin-top: 12px; }
 #eDrop.dropping { outline: 2px dashed var(--accent); outline-offset: -6px; }
 label.btn.disabled { opacity: .5; pointer-events: none; }
+.strumbars { display: grid; gap: 6px; }
+.patnext { margin-top: 5px; opacity: .38; min-height: 44px; }
 .patmini .strum .sc { padding: 4px 0 3px; }
 .patmini .strum .sc .g { font-size: 16px; height: 20px; line-height: 20px; }
 .patmini .strum .sc .n { font-size: 10px; }

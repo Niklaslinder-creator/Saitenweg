@@ -13,9 +13,8 @@ Views.songDrill = function (el, [id], ctx) {
   Lyrics.attach(s, prefs);
   const { events, flat } = songTimeline(s, prefs);
   const rhythm = currentRhythm(s, prefs);
-  const patFor = sec => Strum.partFor(rhythm, sec, bpb);
-  const gcd = (a, b) => b ? gcd(b, a % b) : a;
-  const L = rhythm.parts.map(pt => pt.p.length / bpb).reduce((a, b) => a * b / gcd(a, b), 1); // Ticks pro Schlag
+  const strums = Strum.track(events, sec => Strum.partFor(rhythm, sec, bpb), bpb); // Takt für Takt, was geschlagen wird
+  const L = Strum.ticks(rhythm, bpb); // Ticks pro Schlag
   const P = Object.assign({ ramp: true, accomp: prefs.accomp }, JSON.parse(sessionStorage.getItem('drillOpt') || '{}'));
   const saveP = () => sessionStorage.setItem('drillOpt', JSON.stringify(P));
   const isChord = i => !!events[i] && !events[i].tab;
@@ -124,6 +123,11 @@ Views.songDrill = function (el, [id], ctx) {
   function drawLog() { $('#log').innerHTML = log.slice(-12).map(x => `<i class="${x >= 0.8 ? 'hit' : x >= 0.5 ? 'mid' : 'miss'}"></i>`).join(''); }
 
   let shownPat = null, cells = [];
+  function showPattern(beat) {
+    const { k, cell } = Strum.barAt(strums, beat), h = Strum.barHtml(strums, k, bpb);
+    if (h !== shownPat || !$('#patMini').firstChild) { shownPat = h; $('#patMini').innerHTML = h; cells = $('#patMini').querySelectorAll('.strum:first-child .sc'); }
+    return cell;
+  }
   function showEvent(i) {
     const l = list(), e = l[i], nx = l[(i + 1) % l.length];
     $('#cur').innerHTML = UI.chordDiagram(e.chord, true);
@@ -131,8 +135,7 @@ Views.songDrill = function (el, [id], ctx) {
     $('#lyr').innerHTML = Sheet.lineHtml(flat[e.li].line, map, 'd' + e.li);
     const cc = $(`#lyr .cc[data-k="${e.k}"]`);
     if (cc) cc.classList.add('now');
-    const pat = patFor(e.sec);
-    if (pat.p !== shownPat || !$('#patMini').firstChild) { shownPat = pat.p; $('#patMini').innerHTML = Strum.html(pat); cells = $('#patMini').querySelectorAll('.sc'); }
+    showPattern(e.start);
   }
 
   /* ---- Ablauf ---- */
@@ -163,7 +166,7 @@ Views.songDrill = function (el, [id], ctx) {
   }
 
   function run(my) {
-    const l = list(), base = events[win.a].start, N = Math.round(total() * L), lead = bpb * L, base0 = Math.round(base * L);
+    const l = list(), base = events[win.a].start, N = Math.round(total() * L), ci = Strum.countIn(bpmOf(pct), bpb), lead = ci.beats * L;
     const starts = l.map(e => e.start - base);
     const idxAt = pos => { let i = 0; while (i + 1 < l.length && starts[i + 1] <= pos + 1e-6) i++; return i; };
     const grid = el.querySelectorAll('.dcell'), ticks = [];
@@ -171,24 +174,24 @@ Views.songDrill = function (el, [id], ctx) {
     countEl.className = 'count-in'; countEl.style.display = 'none';
     document.body.appendChild(countEl);
     const ck = clock = AudioEngine.createClock({
-      bpm: bpmOf(pct), beatsPerBar: bpb, subdiv: L, clicks: false,
+      bpm: bpmOf(pct), beatsPerBar: bpb, subdiv: L, clicks: false,   // Klick selbst gesetzt, die Stelle kann mitten im Takt enden
       onSchedule: (k, t) => {
         ticks.push({ k, t, spt: 60 / ck.bpm / L });
         if (ticks.length > 40) ticks.shift();
-        if (k < lead) { if (k % L === 0) AudioEngine.click(t, k === 0); return; }
+        const every = L * Strum.clickEvery(ck.bpm, bpb);
+        if (k < lead) { if (k % L === 0 && ci.label(k / L)) AudioEngine.click(t, (k / L) % bpb === 0); return; }
         const p = (k - lead) % N;
-        if (p % L === 0) AudioEngine.click(t, (p / L) % bpb === 0);
+        if (p % every === 0) AudioEngine.click(t, (p / L) % bpb === 0);
         if (!P.accomp) return;
-        const e = l[idxAt(p / L)], pat = patFor(e.sec), step = L / (pat.p.length / bpb), kp = p + base0;
-        if (kp % step) return;
-        Strum.play(pat.p[(kp / step) % pat.p.length], chordMidis(e.chord).map(m => m + capo), t, 0.32, /[Bb]/.test(pat.p));
+        const e = l[idxAt(p / L)], { bar, i } = Strum.barAt(strums, base + p / L);
+        if (i >= 0) Strum.play(bar.p[i], chordMidis(Strum.chordAt(events, e, bar, i)).map(m => m + capo), t, 0.32, /[Bb]/.test(bar.p));
       },
       onBeat: k => {
         if (my !== runId) return;
-        if (k < lead) { if (k % L === 0) { countEl.textContent = String(k / L + 1); countEl.style.display = 'grid'; } }
+        if (k < lead) { const n = k % L === 0 && ci.label(k / L); if (n) { countEl.textContent = n; countEl.style.display = 'grid'; } }
         else countEl.style.display = 'none';
-        const step = L / (cells.length / bpb), kb = ((((k - lead) % N + N) % N) + base0) % (bpb * L);
-        if (kb % step === 0) cells.forEach((c, i) => c.classList.toggle('on', i === kb / step));
+        const cell = showPattern(k < lead ? base + (k % (bpb * L)) / L : base + ((k - lead) % N) / L);
+        cells.forEach((c, i) => c.classList.toggle('on', i === cell));
       },
     });
     ck.start();

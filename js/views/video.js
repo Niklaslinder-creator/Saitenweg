@@ -62,6 +62,7 @@ Views.songVideo = function (el, [id], ctx) {
   const { events, totalBeats, flat } = songTimeline(s, prefs);
   if (!events.length) { el.innerHTML = '<div class="card center"><p>Dieses Lied hat noch keine Akkorde.</p></div>'; return; }
   const parts = Sheet.parts(events), rhythm = currentRhythm(s, prefs);
+  const strums = Strum.track(events, sec => Strum.partFor(rhythm, sec, bpb), bpb);
   const $ = q => el.querySelector(q);
 
   // Einsätze gelten für genau dieses Video und diesen Ablauf: gemerkt wird die Nummer des Akkords, nicht der Schlag
@@ -72,7 +73,7 @@ Views.songVideo = function (el, [id], ctx) {
     saveSongPrefs(s, prefs);
   }
 
-  const CH = 46;
+  const CH = bpm >= 160 ? 30 : 46;
   const secName = p => p.name + (parts.filter(x => x.name === p.name).length > 1 ? ` (${parts.filter(x => x.name === p.name).indexOf(p) + 1}. Mal)` : '');
   const q = new URLSearchParams({ playsinline: 1, rel: 0, enablejsapi: 1 });
   if (yt.start) q.set('start', yt.start);
@@ -135,7 +136,13 @@ Views.songVideo = function (el, [id], ctx) {
     if (k !== near) { near = k; $('#vHere').textContent = secName(parts[k]); }
   }
 
-  let shownPat = null;
+  let shownPat = null, cells = [];
+  // Anschlagmuster: laufender Takt und das Feld, bei dem die Hand gerade ist
+  function showPattern(b) {
+    const { bar, k, cell } = Strum.barAt(strums, Math.max(0, b)), h = Strum.barHtml(strums, k, bpb);
+    if (h !== shownPat) { shownPat = h; $('#pat').innerHTML = h; cells = $('#pat').querySelectorAll('.strum:first-child .sc'); }
+    cells.forEach((x, i) => x.classList.toggle('on', playing && b >= 0 && !bar.tab && i === cell));
+  }
   function show(i) {
     const e = events[i], nx = events[i + 1];
     const pic = (x, big) => !x ? '<div class="muted small center">Ende</div>' : x.tab ? `<div class="chord-diagram"><div class="name">Tab</div><div class="small muted">${esc(x.sec || '')}</div></div>` : UI.chordDiagram(x.chord, big);
@@ -151,8 +158,6 @@ Views.songVideo = function (el, [id], ctx) {
     $('#lyr').innerHTML = `${e.sec ? `<div class="secname">${esc(e.sec)}</div>` : ''}${txt}`;
     const cc = e.tab ? null : $(`#lyr .lcur .cc[data-k="${e.k}"]`);
     if (cc) cc.classList.add('now');
-    const pat = Strum.partFor(rhythm, e.sec, bpb);
-    if (pat.p !== shownPat) { shownPat = pat.p; $('#pat').innerHTML = Strum.html(pat); }
   }
   function frame() {
     if (gone) return;
@@ -165,9 +170,7 @@ Views.songVideo = function (el, [id], ctx) {
     let i = 0;
     while (i + 1 < events.length && events[i + 1].start <= b + 1e-6) i++;
     if (i !== idx) { idx = i; show(i); }
-    // Pendeln des Anschlagmusters: aktuelles Feld aus der Position im Takt
-    const cells = $('#pat').querySelectorAll('.sc'), c = b < 0 ? -1 : Math.floor((b % bpb) / bpb * cells.length + 1e-6);
-    cells.forEach((x, k) => x.classList.toggle('on', playing && k === c));
+    showPattern(b);
     showNear(b);
     // Bis zum Ende mitgespielt und das meiste davon gehört: zählt als gespielt
     if (!counted && b >= totalBeats - bpb && heard > 0.6 * totalBeats * 60 / bpm) { counted = true; Rep.played(s.id); Store.addXp(15); UI.toast('Durchgespielt! +15 XP', 2600); }

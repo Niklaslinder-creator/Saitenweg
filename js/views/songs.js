@@ -22,7 +22,7 @@ function songPrefs(song) {
   Store.s.songPrefs = Store.s.songPrefs || {};
   const p = Store.s.songPrefs[song.id] || {};
   return Object.assign({
-    rk: '', own: '', tempo: 100, bpc: song.bpb || 4, mic: true, accomp: false, autoscroll: 0, tabs: true,
+    rk: '', own: '', tempo: 100, bpc: song.bpc || song.bpb || 4, mic: true, accomp: false, autoscroll: 0, tabs: true,
   }, p, { v: Object.assign({ capo: song.capo || 0, transpose: 0, simple: false }, p.v || {}) });
 }
 function saveSongPrefs(song, prefs) { Store.s.songPrefs = Store.s.songPrefs || {}; Store.s.songPrefs[song.id] = prefs; Store.save(); }
@@ -59,7 +59,7 @@ function patternEditor(box, { bpb, p, bpm = 80, chords = ['G'], onSave, saveLabe
   const { ICON, esc } = UI;
   let pat = p && Strum.valid(p, bpb) ? p : 'D-D-D-D-D-D-'.slice(0, bpb * 2);
   let player = null, cap = null;
-  const sub = () => pat.length / bpb;
+  const bars = () => Strum.barsOf(pat), sub = () => Strum.subOf({ p: pat, bpb });
   function stopAll() {
     if (player) { player.stop(); player = null; }
     if (cap) { cap.stop(); cap = null; }
@@ -71,7 +71,7 @@ function patternEditor(box, { bpb, p, bpm = 80, chords = ['G'], onSave, saveLabe
       ${title ? `<div class="small" style="margin-bottom:8px"><b>${esc(title)}</b></div>` : ''}
       <div class="row" style="gap:8px;margin-bottom:10px">
         <div class="seg" style="margin:0;width:auto">${[2, 4].map(n => `<button data-sub="${n}" class="${sub() === n ? 'on' : ''}" style="padding:6px 12px">${n === 2 ? 'Achtel' : '16tel'}</button>`).join('')}</div>
-        <span class="grow"></span><button class="btn small ghost" data-a="clear">Leeren</button></div>
+        <span class="grow"></span><button class="btn small ghost" data-a="less">− Takt</button><button class="btn small ghost" data-a="more">+ Takt</button><button class="btn small ghost" data-a="clear">Leeren</button></div>
       <div class="pated-grid">${grid()}</div>
       <p class="small muted" style="margin:8px 0 10px">Feld antippen zum Ändern. ${STRUM_LEGEND}</p>
       <input class="inp" data-a="txt" placeholder="oder schreiben, z. B. D DU UDU" autocomplete="off" autocapitalize="characters">
@@ -85,26 +85,30 @@ function patternEditor(box, { bpb, p, bpm = 80, chords = ['G'], onSave, saveLabe
     </div>`;
     bind();
   }
-  function setPat(np) { stopAll(); pat = np; box.querySelector('.pated-grid').innerHTML = grid(); box.querySelectorAll('[data-sub]').forEach(b => b.classList.toggle('on', +b.dataset.sub === sub())); bindCells(); changed(); }
+  function setPat(np) { stopAll(); pat = np; box.querySelector('.pated-grid').innerHTML = grid(); box.querySelectorAll('[data-sub]').forEach(b => b.classList.toggle('on', +b.dataset.sub === sub())); bindCells(); barBtns(); changed(); }
+  function barBtns() { const n = bars().length; box.querySelector('[data-a="less"]').classList.toggle('hidden', n < 2); box.querySelector('[data-a="more"]').classList.toggle('hidden', n > 3); }
   function changed() { if (box.onPatternChange) box.onPatternChange(pat); }
   function bindCells() {
     box.querySelectorAll('.pated-grid .sc').forEach(c => c.onclick = () => {
       const i = +c.dataset.i, onBeat = i % sub() === 0, even = i % 2 === 0;
       const order = even ? ['-', 'D', 'x', 'B', 'U'] : ['-', 'U', 'D', 'x'];
-      const cur = pat[i] === 'b' ? 'B' : pat[i];
+      const at = i + Math.floor(i / (bpb * sub()));   // Taktstriche im Muster überspringen
+      const cur = pat[at] === 'b' ? 'B' : pat[at];
       const next = order[(order.indexOf(cur) + 1) % order.length] || '-';
-      pat = pat.slice(0, i) + (next === 'B' && !onBeat ? 'b' : next) + pat.slice(i + 1);
+      pat = pat.slice(0, at) + (next === 'B' && !onBeat ? 'b' : next) + pat.slice(at + 1);
       box.querySelector('.pated-grid').innerHTML = grid(); bindCells(); changed();
     });
   }
   function bind() {
-    bindCells();
+    bindCells(); barBtns();
+    box.querySelector('[data-a="more"]').onclick = () => setPat(pat + '|' + bars().pop());
+    box.querySelector('[data-a="less"]').onclick = () => setPat(bars().slice(0, -1).join('|'));
     box.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => {
       const n = +b.dataset.sub;
       if (n === sub()) return;
-      setPat(n === 4 ? pat.split('').map(c => c + '-').join('') : pat.split('').filter((c, i) => i % 2 === 0).join(''));
+      setPat(bars().map(p => n === 4 ? p.split('').map(c => c + '-').join('') : p.split('').filter((c, i) => i % 2 === 0).join('')).join('|'));
     });
-    box.querySelector('[data-a="clear"]').onclick = () => setPat('-'.repeat(pat.length));
+    box.querySelector('[data-a="clear"]').onclick = () => setPat(pat.replace(/[^|]/g, '-'));
     const txt = box.querySelector('[data-a="txt"]');
     txt.oninput = () => {
       const np = Strum.fromText(txt.value, bpb);
@@ -242,6 +246,7 @@ Views.song = function (el, [id], ctx) {
   let player = null, scrollRaf = 0, from = 0, lyrCard = null;
   let fitted = Lyrics.attach(s, prefs);   // geladenen Songtext einblenden
   let groups = Sheet.tabGroups(s);
+  const known = s.custom ? Rhythms.find(s.title, s.artist) : null, twin = known && known.id ? known : null;
 
   const origCapo = s.capo || 0;
   const best = Sheet.bestCapo(s, false);
@@ -285,6 +290,7 @@ Views.song = function (el, [id], ctx) {
         ${st ? `<p class="small muted" style="margin:6px 0 0">Bestes Ergebnis: <b style="color:var(--text)">${st.best} %</b> · ${st.plays}× gespielt</p>` : ''}
         ${Rep.chips(s.id)}
         ${s.custom ? `<a class="btn small ghost" style="margin-top:10px" href="#/songs/${s.id}/edit">Bearbeiten</a>` : ''}
+        ${twin ? `<p class="small" style="margin:10px 0 0">Dieses Lied gibt es auch in der Bibliothek, mit geprüften Akkordlängen und dem Anschlag der Aufnahme: <a href="#/songs/${twin.id}" style="text-decoration:underline">ansehen</a></p>` : ''}
       </div>
 
       <div class="card" id="ytCard">${ytCardHtml()}</div>
@@ -648,9 +654,9 @@ Views.songPlay = function (el, [id], ctx) {
   if (sync) Sheet.setOverlay(s, null); else Lyrics.attach(s, prefs);
   const { events, totalBeats, flat } = songTimeline(s, sync ? Object.assign({}, prefs, { tabs: true }) : prefs);
   const rhythm = currentRhythm(s, prefs);
-  const patFor = sec => Strum.partFor(rhythm, sec, bpb);
-  const gcd = (a, b) => b ? gcd(b, a % b) : a;
-  const L = rhythm.parts.map(pt => pt.p.length / bpb).reduce((a, b) => a * b / gcd(a, b), 1); // Ticks pro Schlag
+  const strums = Strum.track(events, sec => Strum.partFor(rhythm, sec, bpb), bpb); // Takt für Takt, was geschlagen wird
+  const L = Strum.ticks(rhythm, bpb); // Ticks pro Schlag
+  const lead = Strum.countIn(bpm, bpb); // Einzählen
   const eventAt = sb => events.find(e => sb >= e.start - 1e-9 && sb < e.start + e.beats - 1e-9);
   const useMic = prefs.mic && !sync, accomp = prefs.accomp || sync;
   let clock = null, raf = 0, finished = false;
@@ -666,7 +672,7 @@ Views.songPlay = function (el, [id], ctx) {
   const hasTabs = events.some(e => e.tab);
 
   /* Schlag → Pixel. Tab-Teile brauchen mehr Platz als Akkorde, dort läuft die Spur schneller. */
-  const CH = 46, TOP = 30, tabY = n => TOP + (n - 1) * 22;
+  const CH = bpm >= 160 ? 30 : 46, TOP = 30, tabY = n => TOP + (n - 1) * 22;
   let x0 = 0;
   const pos2x = events.map(e => {
     let px = CH;
@@ -741,26 +747,27 @@ Views.songPlay = function (el, [id], ctx) {
     const track = $('#track');
     const dots = el.querySelectorAll('#dots i');
     const patMini = $('#patMini');
-    let shownPat = null, patCells = [];
+    let shownBar = -1, shownPat = '', patCells = [];
     let lastIdx = -1, shownNote = '', shownLyr = '', shownCount = '', next = 0, lastDetect = 0, tick = null, tap = null;
     if (sync) {
       tap = Lyrics.tapper($('#lyr'), Lyrics.get(s.id), {
-        beat: () => { const b = (clock.now() - clock.startTime) * bpm / 60 - bpb + base; return b < 0 ? null : b; },
+        beat: () => { const b = (clock.now() - clock.startTime) * bpm / 60 - lead.beats + base; return b < 0 ? null : b; },
         done: t => {
           stopAll();
-          if (t) { const en = Lyrics.get(s.id); en.tap = t; en.tapBpc = prefs.bpc; Lyrics.set(s.id, en); UI.toast('Text angepasst'); }
+          if (t) { const en = Lyrics.get(s.id); en.tap = t; en.tapBpc = prefs.bpc; en.tapBpm = s.bpm; Lyrics.set(s.id, en); UI.toast('Text angepasst'); }
           location.hash = '#/songs/' + s.id;
         },
       });
     }
 
-    function showPattern(e) {
-      patMini.classList.toggle('off', !!e.tab);
-      const pat = patFor(e.sec);
-      if (pat.p !== shownPat) { shownPat = pat.p; patMini.innerHTML = Strum.html(pat); patCells = patMini.querySelectorAll('.sc'); }
-      return pat;
+    function showPattern(k) {
+      if (k === shownBar) return;
+      shownBar = k;
+      patMini.classList.toggle('off', strums[k].tab);
+      const h = Strum.barHtml(strums, k, bpb);
+      if (h !== shownPat) { shownPat = h; patMini.innerHTML = h; patCells = patMini.querySelectorAll('.strum:first-child .sc'); }
     }
-    showPattern(events[from]);
+    showPattern(Strum.barAt(strums, base).k);
 
     const countEl = document.createElement('div');
     countEl.className = 'count-in';
@@ -768,10 +775,10 @@ Views.songPlay = function (el, [id], ctx) {
 
     const baseTick = Math.round(base * L);
     clock = AudioEngine.createClock({
-      bpm, beatsPerBar: bpb, subdiv: L,
+      bpm, beatsPerBar: bpb, subdiv: L, clickEvery: Strum.clickEvery(bpm, bpb),
       onSchedule: (k, t) => {
         if (!accomp) return;
-        const kk = k - bpb * L;
+        const kk = k - lead.beats * L;
         if (kk < 0) return;
         const sb = (kk + baseTick) / L, e = eventAt(sb);
         if (!e) return;
@@ -782,23 +789,21 @@ Views.songPlay = function (el, [id], ctx) {
           });
           return;
         }
-        const pat = patFor(e.sec), step = L / (pat.p.length / bpb), kp = kk + baseTick;
-        if (kp % step) return;
-        Strum.play(pat.p[(kp / step) % pat.p.length], chordMidis(e.chord).map(m => m + capo), t, 0.32, /[Bb]/.test(pat.p));
+        const { bar, i } = Strum.barAt(strums, sb);
+        if (i >= 0) Strum.play(bar.p[i], chordMidis(Strum.chordAt(events, e, bar, i)).map(m => m + capo), t, 0.32, /[Bb]/.test(bar.p));
       },
       onBeat: k => {
         // Anschlagmuster des aktuellen Abschnitts mitlaufen lassen (auch beim Einzählen)
-        const kk = k - bpb * L;
-        const e = kk >= 0 ? eventAt((kk + baseTick) / L) : events[from];
-        if (e) {
-          const pat = showPattern(e);
-          const step = L / (pat.p.length / bpb), kb = (((kk + baseTick) % (bpb * L)) + bpb * L) % (bpb * L);
-          if (e.tab) patCells.forEach(c => c.classList.remove('on'));
-          else if (kb % step === 0) patCells.forEach((c, i) => c.classList.toggle('on', i === kb / step));
+        const kk = k - lead.beats * L, at = (kk + baseTick) / L;
+        if (kk < 0 || at < totalBeats) {
+          // Beim Einzählen läuft schon der erste Takt mit
+          const { bar, k: n, cell } = Strum.barAt(strums, kk >= 0 ? at : base + (kk + lead.beats * L) % (bpb * L) / L);
+          showPattern(n);
+          patCells.forEach((c, i) => c.classList.toggle('on', !bar.tab && i === cell));
         }
         if (k % L) return;
-        const b = k / L, sb = b - bpb;
-        if (sb < 0) { countEl.textContent = String(b + 1); countEl.style.display = 'grid'; }
+        const b = k / L, sb = b - lead.beats;
+        if (sb < 0) { const n = lead.label(b); if (n) countEl.textContent = n; countEl.style.display = 'grid'; }
         else countEl.style.display = 'none';
         dots.forEach((d, i) => d.classList.toggle('on', i === b % bpb));
       },
@@ -869,7 +874,7 @@ Views.songPlay = function (el, [id], ctx) {
 
     function frame(ts) {
       raf = requestAnimationFrame(frame);
-      const pos = (clock.now() - clock.startTime) * bpm / 60 - bpb + base;
+      const pos = (clock.now() - clock.startTime) * bpm / 60 - lead.beats + base;
       track.style.transform = `translateX(${headX - (pos >= base ? xAt(pos) : xAt(base) - (base - Math.max(base - bpb, pos)) * CH)}px)`;
       const idx = events.findIndex(e => pos >= e.start && pos < e.start + e.beats);
       const e = events[idx];
@@ -1065,7 +1070,7 @@ Views.songEdit = function (el, params) {
   const src = existing ? (existing.src || Sheet.toText(existing)) : '';
   const r0 = existing && existing.rhythms && existing.rhythms[0];
   // Anschlag wie im Original: Hauptmuster + optional eigenes Muster für den Refrain
-  const rhy = { main: r0 ? r0.p : '', refrain: r0 && r0.parts ? (r0.parts.Refrain || '') : '', src: r0 ? (r0.src || '') : '', desc: r0 ? (r0.desc || '') : '', alts: existing && existing.rhythms ? existing.rhythms.slice(1) : [], touched: !!r0, known: null };
+  const rhy = { main: r0 ? r0.p : '', refrain: r0 && r0.parts ? (r0.parts.Refrain || '') : '', src: r0 ? (r0.src || '') : '', desc: r0 ? (r0.desc || '') : '', push: !!(r0 && r0.push), alts: existing && existing.rhythms ? existing.rhythms.slice(1) : [], touched: !!r0, known: null };
   const lang = Store.s.settings.ocrLang || 'eng';
   el.innerHTML = `
     <div class="card hero" id="eDrop">
@@ -1148,7 +1153,7 @@ Views.songEdit = function (el, params) {
     const bpm = +$('#eBpm').value || 90;
     const chords = parsed ? Object.keys(Sheet.chordCounts(parsed)).slice(0, 4) : ['G', 'C'];
     const info = $('#rhyInfo');
-    if (rhy.known) info.innerHTML = `<span class="badge easy">Bekanntes Lied</span> Muster wie im Original von <b>${esc(rhy.known.t)}</b> (${esc(rhy.known.a)}) eingetragen${rhy.known.bpm ? `, Tempo ${rhy.known.bpm} BPM` : ''}. Du kannst es anpassen.`;
+    if (rhy.known) info.innerHTML = `<span class="badge easy">Bekanntes Lied</span> Muster wie im Original von <b>${esc(rhy.known.t)}</b> (${esc(rhy.known.a)}) eingetragen${rhy.known.bpm ? `, Tempo ${rhy.known.bpm} BPM` : ''}. Du kannst es anpassen.${rhy.known.id ? ` In der Bibliothek liegt es schon mit geprüften Akkordlängen: <a href="#/songs/${rhy.known.id}" style="text-decoration:underline">ansehen</a>` : ''}`;
     else if (rhy.src === 'Vom Screenshot') info.innerHTML = `<span class="badge easy">Vom Screenshot</span> Das Strumming-Pattern stand auf deinem Bild und ist hier eingetragen${$('#eBpm').value ? `, Tempo ${esc($('#eBpm').value)} BPM` : ''}. Hör es dir mit „Anhören“ an.`;
     else if (rhy.src === 'Aus dem Chord-Sheet') info.innerHTML = '<span class="badge easy">Gefunden</span> Das Muster stand im eingefügten Text.';
     else if (rhy.main) info.innerHTML = '<span class="muted">Dein Original-Muster für dieses Lied.</span>';
@@ -1176,7 +1181,7 @@ Views.songEdit = function (el, params) {
     if (!touchedBpm && k.bpm) $('#eBpm').value = k.bpm;
     if (!$('#eArtist').value && k.a) $('#eArtist').value = auto.eArtist = k.a;
     rhy.main = k.r[0].p; rhy.refrain = (k.r[0].parts && k.r[0].parts.Refrain) || '';
-    rhy.desc = k.r[0].desc || ''; rhy.src = 'Bekanntes Lied · Richtwert'; rhy.alts = k.r.slice(1); rhy.touched = true;
+    rhy.desc = k.r[0].desc || ''; rhy.src = 'Bekanntes Lied' + (k.r[0].src ? ' · ' + k.r[0].src : ''); rhy.push = !!k.r[0].push; rhy.alts = k.r.slice(1); rhy.touched = true;
     $('#rhyRefSw').checked = !!rhy.refrain;
     renderRhythm();
   }
@@ -1448,6 +1453,7 @@ Views.songEdit = function (el, params) {
     if (rhy.main && Strum.valid(rhy.main, bpb)) {
       const r = { label: 'Original', p: rhy.main, src: rhy.src || 'Selbst festgelegt' };
       if (rhy.desc) r.desc = rhy.desc;
+      if (rhy.push && rhy.src !== 'Selbst festgelegt') r.push = true;
       if (rhy.refrain && Strum.valid(rhy.refrain, bpb) && rhy.refrain !== rhy.main) r.parts = { Refrain: rhy.refrain };
       rhythms = [r].concat((rhy.alts || []).filter(x => Strum.valid(x.p, bpb)));
     }
@@ -1460,6 +1466,7 @@ Views.songEdit = function (el, params) {
       rhythms,
     });
     if (!rhythms) delete song.rhythms;
+    if (rhy.known && rhy.known.bpc) song.bpc = rhy.known.bpc;
     Store.s.mySongs = Store.s.mySongs || [];
     if (!existing) Store.s.mySongs.unshift(song);
     if (lyr && wantsLyrics()) Store.s.lyrics[song.id] = lyr; else if (!lyrNone) delete Store.s.lyrics[song.id];
