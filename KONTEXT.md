@@ -1,7 +1,7 @@
 # Projektkontext: Saitenweg (Gitarren-Lern-App)
 
 Diese Datei hält den Stand des Projekts fest, damit jede neue Sitzung sofort weiß, worum es geht.
-Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 24.12.2026 (Version 2.12)**
+Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 27.12.2026 (Version 2.13)**
 
 ## Ziel (Wünsche von opkp)
 
@@ -66,7 +66,7 @@ Sie wird bei jeder Änderung aktualisiert. **Zuletzt aktualisiert: 24.12.2026 (V
 | Notennamen | Standard deutsch (H statt B), umschaltbar | opkp schreibt Deutsch |
 | Name | „Saitenweg“ ist Arbeitstitel | opkp kann ihn jederzeit ändern |
 
-## Stand (Version 2.12)
+## Stand (Version 2.13)
 
 Arbeitsordner: `/mnt/project-files/gitarren-app/` (Projektdateien) und Git-Repo (siehe oben). Kopie am Mac: `~/IdeaProjects/Saitenweg/` (Stand von Version 1.0, wird bei Gelegenheit aktualisiert).
 
@@ -114,3 +114,4 @@ Fertig:
 - 22.12.2026 abends: Version 2.10 (Wünsche von opkp nach einer Ideenliste): schwere Stellen in Schleife üben, Tagestraining aus eigenen Liedern, Repertoire mit Auffrischen, Erinnerung an die Sicherung, Bildschirm bleibt an, zum Originalvideo mitspielen. Getestet mit Playwright-Chromium: Lied mit echtem Tonsignal am simulierten Mikrofon (nur C klingt, genau die anderen Wechsel werden als schwer erkannt), Schleife bis Originaltempo, 7145 Ausschnitte aller Lieder geprüft, Video mit dem echten YouTube-Player. Am iPhone noch nicht getestet.
 - 23.12.2026 nachts: Version 2.11 (Rückmeldung von opkp: Knockin' on Heaven's Door und Riptide klingen nicht wie das Original). Ursachen: ein Muster pro Takt wurde bei zwei Akkorden im Takt zerschnitten (17 Lieder betroffen), alle 70 bekannten Lieder teilten sich 11 allgemeine Muster, und bei Riptide, Learning to Fly und The Passenger waren die Akkorde doppelt so lang wie im Original, bei Ain't No Sunshine falsch verteilt. Jetzt: eigenes Muster für jedes Lied, Heaven's Door 140 BPM gezählt (gleiche Geschwindigkeit, ein Takt pro G und D, zwei für Am und C), Riptide 204 BPM. Akkordlängen gegen Abschriften und 30-Sekunden-Hörproben geprüft, Anschläge zusätzlich an der herausgelösten Gitarrenspur gemessen. Schwach belegt sind die Akkordlängen bei Don't Worry Be Happy, Last Christmas und Wellerman. Getestet mit Playwright-Chromium: alle 107 Lieder geöffnet und gestartet, Anschläge und Klicks von 8 Liedern mitgeschrieben, Schwere Stelle, Video, Rhythmus-Trainer, Muster-Editor. Nicht von Menschen nach Gehör geprüft, am iPhone noch nicht getestet.
 - 24.12.2026 mittags: Version 2.12 (Rückmeldung von opkp nach 2.11: „mitten im Strumming den Akkord wechseln“, z. B. bei Let It Be, und verschiedene Akkorde brauchen verschiedene Muster). Jede Zeile Muster gehört jetzt zu einem Akkord, 25 bekannte und 10 traditionelle Lieder werden doppelt so schnell gezählt, Muster je Akkord möglich, neue Fassungen kommen sofort an. Geprüft: 1546 Lied-Varianten ohne zwei Akkorde in einer Zeile und ohne stummen Akkordanfang; bei den umgestellten bekannten Liedern liegen Akkorde und Anschläge auf denselben Zeitpunkten wie in 2.11 (nur Wonderwall und Viva la Vida haben zusätzliche Schläge, weil dort kein Akkord mehr vorgezogen wird). Playwright-Chromium: alle 107 Einträge geöffnet und gestartet, Aktualisierung von 2.11 nachgestellt. Nicht am iPhone und nicht nach Gehör geprüft.
+- 27.12.2026: Version 2.13 (opkp: schwarzer Bildschirm beim eigenen Lied „Tamally Maak“). Ursache seit 2.12: Wer in einem Lied unter „Weitere Muster …“ ein Muster wählte, konnte die Liedseite nicht mehr öffnen, weil `Strum.libOption` kein Feld `chords` lieferte und `rhythmCardHtml` daran abbrach. Die Auswahl war gespeichert, darum blieb das Lied leer. Betraf alle Lieder, auch die der Bibliothek. Jetzt behoben, die gespeicherten Lieder gehen ohne Zutun wieder auf. Dazu zeigt `js/app.js` bei einem Fehler beim Seitenaufbau eine Meldung statt einer leeren Seite. Geprüft mit Playwright-Chromium (1800 Ansichten eigener Lieder: vorher 36 leer, jetzt keine), nicht am iPhone.

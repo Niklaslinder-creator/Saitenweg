@@ -253,7 +253,7 @@ window.Strum = (function () {
   }
   function libOption(id, bpb) {
     const p = get(id, bpb);
-    return { key: 'lib:' + p.id, label: p.name, desc: p.desc, lib: true, parts: [{ sec: '', p: p.p }] };
+    return { key: 'lib:' + p.id, label: p.name, desc: p.desc, lib: true, chords: {}, parts: [{ sec: '', p: p.p }] };
   }
   function resolve(song, key) {
     const bpb = song.bpb || 4;
