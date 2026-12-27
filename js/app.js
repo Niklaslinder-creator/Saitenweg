@@ -49,7 +49,12 @@
     back.classList.toggle('hidden', !backTarget);
     back.onclick = () => { location.hash = backTarget; };
     const ctx = { query, setTitle: t => { $('#pageTitle').textContent = t; } };
-    cleanup = r.view()(el, params, ctx) || null;
+    // Geht beim Aufbau etwas schief, eine Meldung zeigen statt einer leeren (schwarzen) Seite
+    try { cleanup = r.view()(el, params, ctx) || null; }
+    catch (e) {
+      console.error(e);
+      el.innerHTML = `<div class="card"><b>Diese Seite lässt sich gerade nicht öffnen</b><p class="small">Deine Lieder und dein Fortschritt sind noch gespeichert.</p><p class="small muted">Fehler: ${UI.esc(e.message)}</p><a class="btn small primary" href="#/">Zur Startseite</a></div>`;
+    }
     window.scrollTo(0, 0);
   }
 

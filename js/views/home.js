@@ -1,7 +1,7 @@
 window.Views = window.Views || {};
 
 /* Steht unten auf der Startseite und in den Einstellungen. Bei jeder Veröffentlichung erhöhen, dazu CACHE in sw.js. */
-const APP_VERSION = '2.12';
+const APP_VERSION = '2.13';
 
 Views.home = function (el) {
   const { ICON, esc } = UI;
